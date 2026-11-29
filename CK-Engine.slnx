@@ -1,6 +1,8 @@
 <Solution>
   <Folder Name="/Tests/">
+    <Project Path="Tests/CK.Engine.ReaDI.Tests/CK.Engine.ReaDI.Tests.csproj" />
     <Project Path="Tests/CK.TypeSet.Tests/CK.TypeSet.Tests.csproj" />
   </Folder>
+  <Project Path="CK.Engine.ReaDI/CK.Engine.ReaDI.csproj" />
   <Project Path="CK.TypeSet/CK.TypeSet.csproj" />
 </Solution>

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CK.TypeCache" Version="36.0.2-0.uc.4.ci.90" />
+    <!-- A ResSpaceData gives the order of the calls of the actions that take it. -->
+    <PackageReference Include="CK.ResourceSpace" Version="36.0.2-0.uc.4.ci.90" />
+  </ItemGroup>
+</Project>
