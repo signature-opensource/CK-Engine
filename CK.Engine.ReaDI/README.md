@@ -23,7 +23,9 @@ public sealed class PocoHandler
 
 The tests of this project are a "fake world" that mimics the CKomposable space (an AppContext, its Apps, their parties
 and TypeScript targets): [FakeWorld](../Tests/CK.Engine.ReaDI.Tests/FakeWorld) is the best place to see everything
-below at work, and `FakeWorldTests` asserts the resulting sequence of calls.
+below at work, and `FakeWorldTests` asserts the resulting sequence of calls. Each of its folders mimics a package:
+`Models` holds what the packages declare (their engine attributes and the types they decorate), `Engines` holds
+their engine side (the scopes, the handlers and what they return).
 
 ## The four words
 
