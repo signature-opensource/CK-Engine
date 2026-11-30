@@ -3,6 +3,7 @@ using CK.TypeCache;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -51,12 +52,15 @@ sealed class Plan
                                 IEnumerable<ICachedType> types,
                                 bool debugMode )
     {
+        // The discovery reads the public members of every type of the run: its duration is logged (it decides
+        // whether the IReaDITypeAttribute trigger is needed).
+        var start = Stopwatch.GetTimestamp();
         var plan = new Plan( typeCache, root.GetType(), debugMode );
         plan._scopes.Add( plan._rootType, new ScopeType( plan._rootType, null ) );
         plan.DiscoverHandlers( monitor, hostHandlers, types );
         if( plan._success ) plan.CheckProducts( monitor );
         if( !plan._success ) return null;
-        monitor.Info( $"ReaDI plan: {plan._handlers.Count} handler(s) of {plan._classes.Values.Count( c => c != null )} class(es), {plan._classes.Values.Sum( c => c?.Actions.Count ?? 0 )} action(s), {plan._scopes.Values.Count( s => s != null )} scope type(s)." );
+        monitor.Info( $"ReaDI plan: {plan._handlers.Count} handler(s) of {plan._classes.Values.Count( c => c != null )} class(es), {plan._classes.Values.Sum( c => c?.Actions.Count ?? 0 )} action(s), {plan._scopes.Values.Count( s => s != null )} scope type(s), in {Stopwatch.GetElapsedTime( start ).TotalMilliseconds:0} ms." );
         return plan;
     }
 
