@@ -36,12 +36,6 @@ public class ReadConfigurationTests
         public TestModel Configuration { get; }
     }
 
-    [AppAspect( "TestAspect", TypeActivation.Optional )]
-    public sealed class TestAspect : IAppAspect
-    {
-        public TestAspect( TestModel configuration ) { }
-    }
-
     [AppContextAspect( "TestContextAspect", TypeActivation.Required )]
     public sealed class TestContextAspect : IAppContextAspect
     {
@@ -52,6 +46,18 @@ public class ReadConfigurationTests
     public sealed class NotInTheSet : IAppContextAspect
     {
         public NotInTheSet( TestModel configuration ) { }
+    }
+
+    // A singleton that is its own model.
+    [ConfigurationSection( "Self" )]
+    [ConfigurationModel]
+    public sealed class SelfModel
+    {
+        [Compile]
+        public string Name { get; init; } = "Default";
+
+        // Not a Compile value: never read by the Compile view.
+        public string? Other { get; init; }
     }
 
     [ConfigurationSection( "Own" )]
@@ -154,23 +160,10 @@ public class ReadConfigurationTests
     [Test]
     public void a_type_that_is_not_in_the_App_is_disabled()
     {
-        var gen = CreateGenContext( Ckonf( """{ "App": { "Singletons": { "Test": { "Name": "Configured" } } } }""" ), typeof( TestAspect ) );
+        var gen = CreateGenContext( Ckonf( """{ "App": { "Singletons": { "Test": { "Name": "Configured" } } } }""" ), typeof( TestContextAspect ) );
         var app = gen.Apps[0];
         app.TryReadConfiguration<TestModel>( TestHelper.Monitor, app.Group.TypeCache.Get( typeof( TestSingleton ) ), out var model ).ShouldBeTrue();
         model.ShouldBeNull();
-    }
-
-    [TestCase( null, null )]
-    [TestCase( """{ "App": { "Aspects": { "TestAspect": false } } }""", null )]
-    [TestCase( """{ "App": { "Aspects": { "TestAspect": true } } }""", "Default" )]
-    [TestCase( """{ "App": { "Aspects": { "TestAspect": { "Name": "Configured" } } } }""", "Configured" )]
-    public void an_Optional_App_aspect_follows_the_presence_rule( string? json, string? expectedName )
-    {
-        var gen = CreateGenContext( json != null ? Ckonf( json ) : null, typeof( TestAspect ) );
-        var app = gen.Apps[0];
-        app.TryReadConfiguration<TestModel>( TestHelper.Monitor, app.Group.TypeCache.Get( typeof( TestAspect ) ), out var model ).ShouldBeTrue();
-        model?.Name.ShouldBe( expectedName );
-        (model == null).ShouldBe( expectedName == null );
     }
 
     [Test]
@@ -214,6 +207,17 @@ public class ReadConfigurationTests
         app.Configuration.ShouldNotBeNull().Path.ShouldBe( "ckonf:Apps:1" );
         app.TryReadConfiguration<TestModel>( TestHelper.Monitor, app.Group.TypeCache.Get( typeof( TestSingleton ) ), out var model ).ShouldBeTrue();
         model.ShouldNotBeNull().Name.ShouldBe( "First" );
+    }
+
+    [TestCase( null, "Default" )]
+    [TestCase( """{ "App": { "Singletons": { "Self": { "Name": "Configured", "Other": "Not read" } } } }""", "Configured" )]
+    public void a_singleton_can_be_its_own_model( string? json, string expectedName )
+    {
+        var gen = CreateGenContext( json != null ? Ckonf( json ) : null, typeof( SelfModel ) );
+        var app = gen.Apps[0];
+        app.TryReadConfiguration<SelfModel>( TestHelper.Monitor, app.Group.TypeCache.Get( typeof( SelfModel ) ), out var model ).ShouldBeTrue();
+        model.ShouldNotBeNull().Name.ShouldBe( expectedName );
+        model.Other.ShouldBeNull( "Only the Compile values are read." );
     }
 
     [Test]

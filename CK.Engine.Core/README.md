@@ -30,7 +30,6 @@ of CK.ConfigurationModel; the build burns them too, so that the run's signature 
 | Configurable type | Scope | Its section | Its presence |
 |---|---|---|---|
 | A singleton, `[ConfigurationSection( "Name" )]` | `AppGenContext` | `"Singletons:Name"` | no activation: enabled when the App contains it (its key can't be `false`) |
-| An App aspect, `[AppAspect( "Name", activation )]` | `AppGenContext` | `"Aspects:Name"` of the App | the presence rule |
 | An AppContext aspect, `[AppContextAspect( "Name", activation )]` | `GenContext` | `"Aspects:Name"` at the root | the presence rule, when an App contains it |
 
 - **The return contract:** `false` is an error (logged: an invalid value, an unknown key, a `false` key of a Required
@@ -40,8 +39,10 @@ of CK.ConfigurationModel; the build burns them too, so that the run's signature 
   is enabled by its key (`true` or a section), a ByDefault or Required one unless its key is `false` (an error for a
   Required one). Without configuration, it applies to an empty one: the model has its defaults (null for an Optional
   aspect).
-- **The model** is the `[ConfigurationModel]` parameter of the type's constructor (`ConfigurationOwner.TryGet`): a type
-  configured by its own properties can't be read here. The options of an aspect are reserved keys of its section.
+- **The model** is the `[ConfigurationModel]` parameter of the type's constructor (`ConfigurationOwner.TryGet`), or the
+  type itself when it is a `[ConfigurationModel]` class (a singleton that is its own model, like
+  `GlobalizationConfiguration`): a type configured by its own decorated properties can't be read here. The options of
+  an aspect are reserved keys of its section.
 - **The other configurable types** (the features of the parties, their options) have their own place, with their own
   layers (the `"Defaults"` of a party): the engine of their model finds their sections from `AppGenContext.Configuration`
   and reads them with `ConfigurableTypePresence` and `ConfigurationModelReader`.
@@ -50,8 +51,10 @@ of CK.ConfigurationModel; the build burns them too, so that the run's signature 
 [ReaDI]
 public void Apply( IActivityMonitor monitor, AppGenContext app )
 {
-    if( !app.TryReadConfiguration<GlobalizationModel>( monitor, app.Group.TypeCache.Get( typeof( GlobalizationConfiguration ) ), out var model ) ) return;
-    if( model == null ) return; // Disabled.
+    // GlobalizationConfiguration is a singleton that is its own model.
+    var type = app.Group.TypeCache.Get( typeof( GlobalizationConfiguration ) );
+    if( !app.TryReadConfiguration<GlobalizationConfiguration>( monitor, type, out var model ) ) return;
+    if( model == null ) return; // Not in this App.
     ...
 }
 ```

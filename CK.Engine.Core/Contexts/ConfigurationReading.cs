@@ -56,7 +56,14 @@ static class ConfigurationReading
                                         out TModel? model ) where TModel : class
     {
         model = null;
-        if( !ConfigurationOwner.TryGet( configurable.Type, out var modelType, out var hasOwnProperties, out var error ) )
+        Type? modelType;
+        bool hasOwnProperties = false;
+        // A configurable type that is a configuration model is its own model (its properties are the keys of its section).
+        if( ConfigurationOwner.IsModel( configurable.Type ) )
+        {
+            modelType = configurable.Type;
+        }
+        else if( !ConfigurationOwner.TryGet( configurable.Type, out modelType, out hasOwnProperties, out var error ) )
         {
             monitor.Error( $"Invalid configuration of the {kind} '{name}'. {error}" );
             return false;
