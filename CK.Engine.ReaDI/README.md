@@ -128,7 +128,9 @@ In a step, the next action called is the first one whose needs are satisfied:
 1. what it needs: its products are returned, the contributors of the product that it closes have been called;
 2. the order of a resource space: an action that takes a `ResSpaceData`
    ([CK.ResourceSpace](https://github.com/signature-opensource/CK-ResourceSpace/blob/stable/CK.ResourceSpace/README.md))
-   is called in the order of its packages, among the handler objects whose decorated type is a package of that space;
+   is called in the order of its packages, among the handler objects whose decorated type is a package of that space.
+   A package is called before the packages that it contains (its "head" in the space), like the main actions of a
+   scope instance are called before its child scopes;
 3. the default order, that only makes the run deterministic: the handlers of the host as given, then the
    implementations by the name of their decorated type, then by their member; then the method name.
 

@@ -335,6 +335,10 @@ sealed class Runner
     /// An action that takes a ResSpaceData is called in the order of its packages: among the handler objects whose
     /// decorated type is a package of that space, whatever their class. The calls on a package wait for the calls
     /// on the previous one.
+    /// <para>
+    /// The position of a package is its head (<see cref="ResPackage.Resources"/>): a package is called before the
+    /// packages that it contains, like the main actions of a scope instance are called before its child scopes.
+    /// </para>
     /// </summary>
     static void AddSpaceOrder( IEnumerable<Node> nodes, ResSpaceData data )
     {
@@ -349,7 +353,7 @@ sealed class Runner
         foreach( var byStep in concerned.GroupBy( x => x.Node.Action.Step ) )
         {
             List<Node>? previous = null;
-            foreach( var byPackage in byStep.GroupBy( x => x.Package!.Index ).OrderBy( g => g.Key ) )
+            foreach( var byPackage in byStep.GroupBy( x => x.Package!.Resources.Index ).OrderBy( g => g.Key ) )
             {
                 var current = byPackage.Select( x => x.Node ).ToList();
                 if( previous != null )

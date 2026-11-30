@@ -72,9 +72,9 @@ public class FakeWorldTests
                 NgComponent[LoginComponent].RegisterPackage
                 TypeScript[TypeScriptClientFeature].Sort -> ResSpaceData
                 TypeScriptPackage[CrisAspNetPackage].GenerateCode
+                TypeScriptPackage[AuthPackage].GenerateCode
                 NgComponent[LoginComponent].GenerateCode
                 NgProvider[LoginComponent].AddProvider
-                TypeScriptPackage[AuthPackage].GenerateCode
                 TypeScript[TypeScriptClientFeature].Publish -> TypeScriptCode
                 TypeScript[TypeScriptClientFeature].StartInstall -> ResSpaceBuilder
                 TypeScript[TypeScriptClientFeature].Install -> TypeScriptResult
