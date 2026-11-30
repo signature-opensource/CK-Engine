@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The code workspace of an App. -->
+    <PackageReference Include="CK.CodeGen" Version="18.0.0-0.uc.2.ci.23" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The scopes of the run are ReaDI scopes on the groups of the BinPaths. -->
+    <ProjectReference Include="..\CK.Engine.ReaDI\CK.Engine.ReaDI.csproj" />
+    <ProjectReference Include="..\CK.TypeSet\CK.TypeSet.csproj" />
+  </ItemGroup>
+</Project>

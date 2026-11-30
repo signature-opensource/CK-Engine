@@ -10,4 +10,8 @@
     <!-- The basic types of the type system include the culture and the message types. -->
     <PackageReference Include="CK.Globalization" Version="8.0.0-0.uc.4.ci.52" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The handlers: the type system is a product of the App (CK.Engine.ReaDI comes with it). -->
+    <ProjectReference Include="..\CK.Engine.Core\CK.Engine.Core.csproj" />
+  </ItemGroup>
 </Project>

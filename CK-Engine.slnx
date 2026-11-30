@@ -4,6 +4,7 @@
     <Project Path="Tests/CK.Poco.Engine.Tests/CK.Poco.Engine.Tests.csproj" />
     <Project Path="Tests/CK.TypeSet.Tests/CK.TypeSet.Tests.csproj" />
   </Folder>
+  <Project Path="CK.Engine.Core/CK.Engine.Core.csproj" />
   <Project Path="CK.Engine.ReaDI/CK.Engine.ReaDI.csproj" />
   <Project Path="CK.Poco.Engine/CK.Poco.Engine.csproj" />
   <Project Path="CK.TypeSet/CK.TypeSet.csproj" />

@@ -28,6 +28,26 @@ IPocoTypeSystem typeSystem = builder.Lock( monitor );
 `PocoTypeSystemBuilder.RegisterPocoClass` is the setup API of the legacy engine (CK.StObj.Engine): it emits the
 Reflection.Emit stubs of the Poco classes right after the initialization.
 
+## In the engine run
+
+In a run of the engine ([CK.Engine.Core](../CK.Engine.Core/README.md)), the type system of an App is a product of the
+App:
+
+- The engine returns the initialized `PocoTypeSystemBuilder` of each App.
+- Every action that takes it registers types before the lock. `RegisterPocoTypeAttributeImpl` is one: the
+  implementation of `[RegisterPocoType( typeof( T ) )]` (CK.Abstractions) and of its specializations, it registers `T`
+  in the Apps that contain the decorated type.
+- `PocoTypeSystemHandler`, a handler of the host, locks it when every action that takes the builder has been called:
+  its `IPocoTypeSystem` is the product that the code generators take.
+
+```csharp
+[ReaDI]
+public void Register( IActivityMonitor monitor, AppGenContext app, PocoTypeSystemBuilder builder )
+
+[ReaDI]
+public IPocoTypeSystem Lock( IActivityMonitor monitor, AppGenContext app, Closed<PocoTypeSystemBuilder> builder )
+```
+
 ## The family discovery
 
 The `pocoInterfaces` of `PocoTypeSystemBuilder.Initialize` are the cached types
@@ -82,3 +102,4 @@ and events: their custom attributes and their nullability (`IExtNullabilityInfo`
   cached types of the family discovery (and CK.Abstractions, with `IPoco` and the Poco attributes).
 - CK.CodeGen: the default values of the fields are C# source code.
 - CK.Globalization: the culture and message types are basic types of the type system.
+- [CK.Engine.Core](../CK.Engine.Core/README.md): the handlers take the `AppGenContext` of the run.
