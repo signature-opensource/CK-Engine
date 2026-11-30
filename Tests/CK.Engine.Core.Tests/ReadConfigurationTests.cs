@@ -1,0 +1,232 @@
+using CK.Core;
+using CK.Engine.ReaDI;
+using CK.Setup;
+using CK.TypeSet;
+using Microsoft.Extensions.Configuration;
+using NUnit.Framework;
+using Shouldly;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using static CK.Testing.MonitorTestHelper;
+
+namespace CK.Engine.Core.Tests;
+
+[TestFixture]
+public class ReadConfigurationTests
+{
+    [ConfigurationModel]
+    public sealed class TestModel
+    {
+        [Compile]
+        public string Name { get; init; } = "Default";
+
+        [Compile]
+        public int Count { get; init; } = 1;
+
+        // Not a Compile value: never read by the Compile view.
+        public string? Other { get; init; }
+    }
+
+    [ConfigurationSection( "Test" )]
+    public sealed class TestSingleton
+    {
+        public TestSingleton( TestModel configuration ) => Configuration = configuration;
+
+        public TestModel Configuration { get; }
+    }
+
+    [AppAspect( "TestAspect", TypeActivation.Optional )]
+    public sealed class TestAspect : IAppAspect
+    {
+        public TestAspect( TestModel configuration ) { }
+    }
+
+    [AppContextAspect( "TestContextAspect", TypeActivation.Required )]
+    public sealed class TestContextAspect : IAppContextAspect
+    {
+        public TestContextAspect( TestModel configuration ) { }
+    }
+
+    [AppContextAspect( "NotInTheSet", TypeActivation.Required )]
+    public sealed class NotInTheSet : IAppContextAspect
+    {
+        public NotInTheSet( TestModel configuration ) { }
+    }
+
+    [ConfigurationSection( "Own" )]
+    public sealed class WithOwnProperties
+    {
+        [Run]
+        public int Value { get; set; }
+    }
+
+    /// <summary>
+    /// A handler that reads the configuration of the singleton in each App.
+    /// </summary>
+    [ReaDI]
+    public sealed class Reader
+    {
+        public readonly List<TestModel?> Models = new();
+
+        [ReaDI]
+        public void Read( IActivityMonitor monitor, AppGenContext app )
+        {
+            if( app.TryReadConfiguration<TestModel>( monitor, app.Group.TypeCache.Get( typeof( TestSingleton ) ), out var model ) )
+            {
+                Models.Add( model );
+            }
+        }
+    }
+
+    static GenContext CreateGenContext( IConfiguration? configuration, params System.Type[] types )
+    {
+        var engine = new EngineConfiguration();
+        foreach( var t in types ) engine.FirstBinPath.Types.Add( t );
+        var groups = BinPathTypeGroup.Run( TestHelper.Monitor, engine ).ShouldNotBeNull();
+        groups.Success.ShouldBeTrue();
+        return new GenContext( groups.Groups, configuration );
+    }
+
+    static ImmutableConfigurationSection Ckonf( string json ) => ImmutableConfigurationSection.CreateFromJson( "ckonf", json );
+
+    [Test]
+    public async Task a_handler_reads_the_Compile_view_of_a_singleton_Async()
+    {
+        var gen = CreateGenContext( Ckonf( """
+            { "App": { "Singletons": { "Test": { "Name": "Configured", "Other": "Not read" } } } }
+            """ ), typeof( TestSingleton ) );
+        var reader = new Reader();
+        var readi = new ReaDIEngine( gen.Apps[0].Group.TypeCache,
+                                     gen,
+                                     [new EngineCoreHandler(), reader],
+                                     gen.Apps.SelectMany( a => a.Group.ConfiguredTypes.AllTypes ) )
+        {
+            DebugMode = true
+        };
+        (await readi.RunAsync( TestHelper.Monitor )).ShouldBeTrue();
+        var model = reader.Models.ShouldHaveSingleItem().ShouldNotBeNull();
+        model.Name.ShouldBe( "Configured" );
+        model.Count.ShouldBe( 1, "The default." );
+        model.Other.ShouldBeNull( "Only the Compile values are read." );
+    }
+
+    [TestCase( null )]
+    [TestCase( """{ "App": {} }""" )]
+    [TestCase( """{ "App": { "Singletons": { "Test": true } } }""" )]
+    [TestCase( """{ "App": { "Singletons": { "Test": {} } } }""" )]
+    public void a_singleton_without_section_has_its_defaults( string? json )
+    {
+        var gen = CreateGenContext( json != null ? Ckonf( json ) : null, typeof( TestSingleton ) );
+        var app = gen.Apps[0];
+        app.TryReadConfiguration<TestModel>( TestHelper.Monitor, app.Group.TypeCache.Get( typeof( TestSingleton ) ), out var model ).ShouldBeTrue();
+        model.ShouldNotBeNull().Name.ShouldBe( "Default" );
+        model.Count.ShouldBe( 1 );
+    }
+
+    [Test]
+    public void a_singleton_cannot_be_false()
+    {
+        var gen = CreateGenContext( Ckonf( """{ "App": { "Singletons": { "Test": false } } }""" ), typeof( TestSingleton ) );
+        var app = gen.Apps[0];
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            app.TryReadConfiguration<TestModel>( TestHelper.Monitor, app.Group.TypeCache.Get( typeof( TestSingleton ) ), out var model ).ShouldBeFalse();
+            model.ShouldBeNull();
+            texts.ShouldContain( "The singleton 'Test' is required: it can't be false." );
+        }
+    }
+
+    [Test]
+    public void an_invalid_value_is_an_error()
+    {
+        var gen = CreateGenContext( Ckonf( """{ "App": { "Singletons": { "Test": { "Count": "Not a number", "Unknown": 3 } } } }""" ), typeof( TestSingleton ) );
+        var app = gen.Apps[0];
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            app.TryReadConfiguration<TestModel>( TestHelper.Monitor, app.Group.TypeCache.Get( typeof( TestSingleton ) ), out var model ).ShouldBeFalse();
+            model.ShouldBeNull();
+            texts.ShouldContain( t => t.Contains( "ckonf:App:Singletons:Test:Count" ) );
+            texts.ShouldContain( t => t.Contains( "Unknown" ) );
+        }
+    }
+
+    [Test]
+    public void a_type_that_is_not_in_the_App_is_disabled()
+    {
+        var gen = CreateGenContext( Ckonf( """{ "App": { "Singletons": { "Test": { "Name": "Configured" } } } }""" ), typeof( TestAspect ) );
+        var app = gen.Apps[0];
+        app.TryReadConfiguration<TestModel>( TestHelper.Monitor, app.Group.TypeCache.Get( typeof( TestSingleton ) ), out var model ).ShouldBeTrue();
+        model.ShouldBeNull();
+    }
+
+    [TestCase( null, null )]
+    [TestCase( """{ "App": { "Aspects": { "TestAspect": false } } }""", null )]
+    [TestCase( """{ "App": { "Aspects": { "TestAspect": true } } }""", "Default" )]
+    [TestCase( """{ "App": { "Aspects": { "TestAspect": { "Name": "Configured" } } } }""", "Configured" )]
+    public void an_Optional_App_aspect_follows_the_presence_rule( string? json, string? expectedName )
+    {
+        var gen = CreateGenContext( json != null ? Ckonf( json ) : null, typeof( TestAspect ) );
+        var app = gen.Apps[0];
+        app.TryReadConfiguration<TestModel>( TestHelper.Monitor, app.Group.TypeCache.Get( typeof( TestAspect ) ), out var model ).ShouldBeTrue();
+        model?.Name.ShouldBe( expectedName );
+        (model == null).ShouldBe( expectedName == null );
+    }
+
+    [Test]
+    public void an_AppContext_aspect_is_read_by_the_GenContext()
+    {
+        var gen = CreateGenContext( Ckonf( """{ "Aspects": { "TestContextAspect": { "Count": 42 } }, "App": {} }""" ), typeof( TestContextAspect ) );
+        var type = gen.Apps[0].Group.TypeCache.Get( typeof( TestContextAspect ) );
+        gen.TryReadConfiguration<TestModel>( TestHelper.Monitor, type, out var model ).ShouldBeTrue();
+        model.ShouldNotBeNull().Count.ShouldBe( 42 );
+        // Not in any App: disabled.
+        gen.TryReadConfiguration<TestModel>( TestHelper.Monitor, gen.Apps[0].Group.TypeCache.Get( typeof( NotInTheSet ) ), out var notInTheSet ).ShouldBeTrue();
+        notInTheSet.ShouldBeNull();
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            // An App reads its own configurable types.
+            gen.Apps[0].TryReadConfiguration<TestModel>( TestHelper.Monitor, type, out _ ).ShouldBeFalse();
+            texts.ShouldContain( t => t.Contains( "is not a section of the App" ) );
+        }
+        var required = CreateGenContext( Ckonf( """{ "Aspects": { "TestContextAspect": false }, "App": {} }""" ), typeof( TestContextAspect ) );
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            required.TryReadConfiguration<TestModel>( TestHelper.Monitor, required.Apps[0].Group.TypeCache.Get( typeof( TestContextAspect ) ), out _ ).ShouldBeFalse();
+            texts.ShouldContain( "The AppContext aspect 'TestContextAspect' is required: it can't be false." );
+        }
+    }
+
+    [Test]
+    public void the_configuration_can_be_any_IConfiguration()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection( new Dictionary<string, string?>
+        {
+            ["Apps:0:Name"] = "$Other",
+            ["Apps:0:Singletons:Test:Name"] = "Other",
+            // The test BinPath is "First": its App is "$First" (its .App project is "First.App").
+            ["Apps:1:Name"] = "$First",
+            ["Apps:1:Singletons:Test:Name"] = "First"
+        } ).Build();
+        var gen = CreateGenContext( configuration, typeof( TestSingleton ) );
+        var app = gen.Apps[0];
+        app.Group.Configurations[0].Name.ShouldBe( "First" );
+        app.Configuration.ShouldNotBeNull().Path.ShouldBe( "ckonf:Apps:1" );
+        app.TryReadConfiguration<TestModel>( TestHelper.Monitor, app.Group.TypeCache.Get( typeof( TestSingleton ) ), out var model ).ShouldBeTrue();
+        model.ShouldNotBeNull().Name.ShouldBe( "First" );
+    }
+
+    [Test]
+    public void only_a_configuration_model_is_read()
+    {
+        var gen = CreateGenContext( null, typeof( WithOwnProperties ), typeof( TestSingleton ) );
+        var app = gen.Apps[0];
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            app.TryReadConfiguration<TestModel>( TestHelper.Monitor, app.Group.TypeCache.Get( typeof( WithOwnProperties ) ), out _ ).ShouldBeFalse();
+            texts.ShouldContain( t => t.Contains( "its own properties" ) );
+            app.TryReadConfiguration<object>( TestHelper.Monitor, app.Group.TypeCache.Get( typeof( TestSingleton ) ), out _ ).ShouldBeFalse();
+            texts.ShouldContain( t => t.Contains( "is configured by the model" ) );
+        }
+    }
+}

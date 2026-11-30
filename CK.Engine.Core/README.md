@@ -14,6 +14,48 @@ scopes defined here. This package lets them name these scopes without depending 
 The first App is the unified one (`AppGenContext.IsUnified`); it is purely unified (`AppGenContext.IsUnifiedPure`)
 when it is not a real application but only the group that covers the IPoco and the IRealObject of all the others.
 
+## The configuration
+
+The engine creates the `GenContext` with the configuration of the AppContext (an `IConfiguration`: the `ckonf.json`
+of its Builder as the Builder read it, `AppContextConfiguration.Configuration` of CK.Engine.Configuration), null
+without one (a test, a `CKSetup.xml`). `GenContext.Configuration` is its root; `AppGenContext.Configuration` is the
+section of an App: `"App"` for the single App of the AppContext, otherwise the item of `"Apps"` whose BinPath is the
+App's (`AppContextConfiguration.FindAppSection`); a group that unifies several BinPaths has the one of the first; the
+purely unified App has none.
+
+A handler reads the configuration of a configurable type with `TryReadConfiguration<TModel>( monitor, configurable,
+out model )`: the **Compile view** of its model (only its `[Compile]` values are read: `ConfigurationModelReader.TryReadCompileView`
+of CK.ConfigurationModel; the build burns them too, so that the run's signature sees a change).
+
+| Configurable type | Scope | Its section | Its presence |
+|---|---|---|---|
+| A singleton, `[ConfigurationSection( "Name" )]` | `AppGenContext` | `"Singletons:Name"` | no activation: enabled when the App contains it (its key can't be `false`) |
+| An App aspect, `[AppAspect( "Name", activation )]` | `AppGenContext` | `"Aspects:Name"` of the App | the presence rule |
+| An AppContext aspect, `[AppContextAspect( "Name", activation )]` | `GenContext` | `"Aspects:Name"` at the root | the presence rule, when an App contains it |
+
+- **The return contract:** `false` is an error (logged: an invalid value, an unknown key, a `false` key of a Required
+  type, a type of another kind, a model that is not the type's); `true` with a null model is a disabled type (not in
+  the scope, or its key says so); `true` with a model is an enabled type.
+- **The presence rule** is the App builder's (`ConfigurableTypePresence` of CK.Engine.Configuration): an Optional type
+  is enabled by its key (`true` or a section), a ByDefault or Required one unless its key is `false` (an error for a
+  Required one). Without configuration, it applies to an empty one: the model has its defaults (null for an Optional
+  aspect).
+- **The model** is the `[ConfigurationModel]` parameter of the type's constructor (`ConfigurationOwner.TryGet`): a type
+  configured by its own properties can't be read here. The options of an aspect are reserved keys of its section.
+- **The other configurable types** (the features of the parties, their options) have their own place, with their own
+  layers (the `"Defaults"` of a party): the engine of their model finds their sections from `AppGenContext.Configuration`
+  and reads them with `ConfigurableTypePresence` and `ConfigurationModelReader`.
+
+```csharp
+[ReaDI]
+public void Apply( IActivityMonitor monitor, AppGenContext app )
+{
+    if( !app.TryReadConfiguration<GlobalizationModel>( monitor, app.Group.TypeCache.Get( typeof( GlobalizationConfiguration ) ), out var model ) ) return;
+    if( model == null ) return; // Disabled.
+    ...
+}
+```
+
 ## EngineCoreHandler
 
 `EngineCoreHandler` is a handler of the host (the engine gives it to the run):
