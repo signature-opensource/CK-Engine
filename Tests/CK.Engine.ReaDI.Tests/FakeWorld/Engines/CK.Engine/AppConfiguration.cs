@@ -5,7 +5,7 @@ namespace CK.Engine.ReaDI.Tests;
 
 /// <summary>
 /// The configuration of an App: plain data, as its "ckonf.json". The engines of the packages read in it what
-/// concerns them (AppIdentity: the local parties; TypeScript: its targets).
+/// concerns them (AppIdentity: the local parties; TypeScript and gRPC: their targets).
 /// </summary>
 public sealed class AppConfiguration
 {
@@ -19,4 +19,9 @@ public sealed class AppConfiguration
     /// the App itself.
     /// </summary>
     public List<KeyValuePair<string, Type[]>> TypeScriptTargets { get; } = new();
+
+    /// <summary>
+    /// The gRPC targets and their types: one per client that declares "Grpc".
+    /// </summary>
+    public List<KeyValuePair<string, Type[]>> GrpcTargets { get; } = new();
 }

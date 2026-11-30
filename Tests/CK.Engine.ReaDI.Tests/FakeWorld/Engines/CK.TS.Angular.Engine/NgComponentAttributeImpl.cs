@@ -15,10 +15,12 @@ public sealed class NgComponentAttributeImpl : EngineAttributeImpl<ICachedType, 
         space.RegisterPackage( monitor, DecoratedItem );
     }
 
+    /// <summary>
+    /// It takes its package: it is called in the order of the space, among the packages of TypeScript.
+    /// </summary>
     [ReaDI]
-    public void GenerateCode( TypeScriptGenContext target, ResSpaceData data, TypeScriptRoot code, AngularCodeGen angular )
+    public void GenerateCode( TypeScriptGenContext target, ResPackage package, TypeScriptRoot code, AngularCodeGen angular )
     {
-        var package = data.CoreData.PackageIndex[DecoratedItem];
         code.Write( $"{package.FullName}/component.ts" );
         angular.RegisterComponent( DecoratedItem.Name );
     }

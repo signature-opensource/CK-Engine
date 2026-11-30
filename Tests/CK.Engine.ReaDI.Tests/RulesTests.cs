@@ -11,6 +11,7 @@ namespace CK.Engine.ReaDI.Tests;
 
 /// <summary>
 /// The rules, one at a time, with handlers of the host on the scopes of the fake world (two Apps, no type).
+/// The rules of the package of an action need a resource space: they use a TypeScript target of the fake world.
 /// </summary>
 [TestFixture]
 public class RulesTests
@@ -339,6 +340,12 @@ public class RulesTests
         [ReaDI] public void BuilderAndClosed( AppGenContext app, Builder b, Closed<Builder> closed ) { }
         public void MarkerWithoutReaDI( Ending<AppGenContext> app ) { }
         [ReaDI] void NotPublic( AppGenContext app ) { }
+        // Only the implementation of an engine attribute has a package: the one of its decorated type.
+        [ReaDI] public void PackageOfAHostHandler( AppGenContext app, ResPackage package ) { }
+        [ReaDI] public static void PackageOfAStaticAction( AppGenContext app, ResPackage package ) { }
+        // A package has no other marker than Ending<ResPackage>.
+        [ReaDI] public void StartingOfAPackage( AppGenContext app, Starting<ResPackage> package ) { }
+        [ReaDI] public void ClosedOfAPackage( AppGenContext app, Closed<ResPackage> package ) { }
     }
 
     [Test]
@@ -358,6 +365,171 @@ public class RulesTests
             logs.ShouldContain( l => l.Contains( "BadSignaturesHandler.MarkerWithoutReaDI' takes a '" ) && l.Contains( "but doesn't carry [ReaDI]." ) );
             // In debug mode.
             logs.ShouldContain( l => l.Contains( "BadSignaturesHandler.NotPublic' carries [ReaDI] but is not public: it is never called." ) );
+            // The package of an action.
+            logs.ShouldContain( "it takes its ResPackage but 'BadSignaturesHandler' is not the implementation of an engine attribute: it decorates no type." );
+            logs.ShouldContain( "it is static and takes its ResPackage: a static action has no package." );
+            logs.ShouldContain( l => l.Contains( "its parameter 'package': there is no Starting<ResPackage>" ) );
+            logs.ShouldContain( l => l.Contains( "its parameter 'package': there is no Closed<ResPackage>" ) );
+        }
+    }
+
+    #endregion
+
+    #region A product type in several scope types
+
+    public sealed class LeftScope : IReaDIScope<AppGenContext>
+    {
+        public bool Contains( ICachedType type ) => true;
+
+        public override string ToString() => "Left";
+    }
+
+    public sealed class RightScope : IReaDIScope<AppGenContext>
+    {
+        public bool Contains( ICachedType type ) => true;
+
+        public override string ToString() => "Right";
+    }
+
+    [ReaDI]
+    public sealed class SideBySideHandler
+    {
+        [ReaDI] public LeftScope[] OpenLeft( AppGenContext app ) => [new LeftScope()];
+        [ReaDI] public RightScope[] OpenRight( AppGenContext app ) => [new RightScope()];
+
+        // The same product type in two scope types that are side by side: no scope instance sees two of them.
+        [ReaDI] public Thing ProduceLeft( LeftScope left ) => new Thing();
+        [ReaDI] public Thing ProduceRight( RightScope right ) => new Thing();
+
+        [ReaDI] public void ConsumeLeft( LeftScope left, Thing thing ) { }
+        [ReaDI] public void ConsumeRight( RightScope right, Thing thing ) { }
+    }
+
+    [Test]
+    public async Task a_product_type_can_be_returned_in_scope_types_that_are_side_by_side_Async()
+    {
+        var (success, engine) = await RunAsync( new SideBySideHandler() );
+        success.ShouldBeTrue();
+        engine.Calls.Skip( 2 ).Take( 8 ).Select( l => l.Trim() ).ShouldBe( [
+            "SideBySideHandler.OpenLeft -> Left",
+            "Left",
+            "SideBySideHandler.ProduceLeft -> Thing",
+            "SideBySideHandler.ConsumeLeft",
+            "SideBySideHandler.OpenRight -> Right",
+            "Right",
+            "SideBySideHandler.ProduceRight -> Thing",
+            "SideBySideHandler.ConsumeRight"] );
+    }
+
+    [ReaDI]
+    public sealed class SpaceInsideSpaceHandler
+    {
+        // The resource space of an island, returned in the App itself...
+        [ReaDI] public ResSpaceData? SortInApp( AppGenContext app ) => null;
+
+        [ReaDI] public LeftScope[] OpenLeft( AppGenContext app ) => [new LeftScope()];
+
+        // ...and the one of a target of the App: the target would see two spaces.
+        [ReaDI] public ResSpaceData? SortInTarget( LeftScope left ) => null;
+    }
+
+    [Test]
+    public async Task a_product_type_returned_in_a_scope_and_in_its_inner_scope_is_an_error_Async()
+    {
+        using( TestHelper.Monitor.CollectTexts( out var logs ) )
+        {
+            var (success, engine) = await RunAsync( new SpaceInsideSpaceHandler() );
+            success.ShouldBeFalse();
+            logs.ShouldContain( l => l.Contains( "is returned in the scope 'AppGenContext' (by 'SpaceInsideSpaceHandler.SortInApp') and in its inner scope 'LeftScope' (by 'SpaceInsideSpaceHandler.SortInTarget'): two 'ResSpaceData' would be visible from a 'LeftScope'." ) );
+            // A check on the signatures: before any call of the run.
+            engine.Calls.ShouldBeEmpty();
+        }
+    }
+
+    #endregion
+
+    #region The package of an action
+
+    // These rules need a resource space: a TypeScript target of the fake world, with types of this test.
+    static async Task<(bool Success, ReaDIEngine Engine)> RunTargetAsync( params Type[] types )
+    {
+        var typeCache = new GlobalTypeCache();
+        Type[] all = [typeof( TypeScriptClientFeature ), typeof( CrisAspNetPackage ), .. types];
+        var app = new AppGenContext( typeCache, "A", all ).AddTarget( "T", all );
+        var gen = new GenContext( typeCache, app );
+        var engine = new ReaDIEngine( typeCache, gen, [new CoreHandler(), new PocoHandler()], gen.AllTypes ) { DebugMode = true };
+        return (await engine.RunAsync( TestHelper.Monitor ), engine);
+    }
+
+    [AttributeUsage( AttributeTargets.Class, AllowMultiple = false, Inherited = false )]
+    public sealed class TakesItsPackageAttribute : EngineAttribute
+    {
+        public TakesItsPackageAttribute()
+            : base( "CK.Engine.ReaDI.Tests.RulesTests+TakesItsPackageAttributeImpl, CK.Engine.ReaDI.Tests" )
+        {
+        }
+    }
+
+    [ReaDI]
+    public sealed class TakesItsPackageAttributeImpl : EngineAttributeImpl<ICachedType, TakesItsPackageAttribute>
+    {
+        [ReaDI] public void Required( TypeScriptGenContext target, ResPackage package ) { }
+    }
+
+    // Nothing registers this type in the space of the target.
+    [TakesItsPackage]
+    public sealed class NotAPackage
+    {
+    }
+
+    [Test]
+    public async Task taking_the_package_of_a_type_that_is_not_a_package_of_the_space_is_an_error_Async()
+    {
+        using( TestHelper.Monitor.CollectTexts( out var logs ) )
+        {
+            var (success, engine) = await RunTargetAsync( typeof( NotAPackage ) );
+            success.ShouldBeFalse();
+            logs.ShouldContain( "'TakesItsPackage[NotAPackage].Required' takes its ResPackage but 'NotAPackage' is not a package of the resource space of 'Target T'." );
+            // The method is not called.
+            engine.Calls.ShouldContain( l => l.Trim() == "TakesItsPackage[NotAPackage].Required [failed]" );
+        }
+    }
+
+    [AttributeUsage( AttributeTargets.Class, AllowMultiple = false, Inherited = false )]
+    public sealed class MayHaveAPackageAttribute : EngineAttribute
+    {
+        public MayHaveAPackageAttribute()
+            : base( "CK.Engine.ReaDI.Tests.RulesTests+MayHaveAPackageAttributeImpl, CK.Engine.ReaDI.Tests" )
+        {
+        }
+    }
+
+    [ReaDI]
+    public sealed class MayHaveAPackageAttributeImpl : EngineAttributeImpl<ICachedType, MayHaveAPackageAttribute>
+    {
+        [ReaDI]
+        public void Optional( IActivityMonitor monitor, TypeScriptGenContext target, ResPackage? package = null )
+        {
+            monitor.Info( $"The package of {DecoratedItem.Name} is {(package == null ? "null" : "here")}." );
+        }
+    }
+
+    [MayHaveAPackage]
+    public sealed class NoPackageHere
+    {
+    }
+
+    [Test]
+    public async Task an_optional_package_is_null_for_a_type_that_is_not_a_package_of_the_space_Async()
+    {
+        using( TestHelper.Monitor.CollectTexts( out var logs ) )
+        {
+            var (success, engine) = await RunTargetAsync( typeof( NoPackageHere ) );
+            success.ShouldBeTrue();
+            logs.ShouldContain( "The package of NoPackageHere is null." );
+            // It still waits for the space.
+            var calls = engine.Calls.Select( l => l.Trim() ).ToList();
+            calls.IndexOf( "MayHaveAPackage[NoPackageHere].Optional" ).ShouldBeGreaterThan( calls.IndexOf( "TypeScript[TypeScriptClientFeature].Sort -> ResSpaceData" ) );
         }
     }
 

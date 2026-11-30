@@ -31,7 +31,16 @@ enum ParamKind
     Marker,
     Product,
     /// <summary>The Closed&lt;B&gt; of a builder.</summary>
-    ClosedProduct
+    ClosedProduct,
+    /// <summary>
+    /// The ResPackage of the decorated type of the handler object: the action is called in the order of the
+    /// resource space, before the packages that its package contains.
+    /// </summary>
+    Package,
+    /// <summary>
+    /// The Ending&lt;ResPackage&gt;: the action is called after the packages that its package contains.
+    /// </summary>
+    PackageEnding
 }
 
 readonly struct ParamDef
@@ -57,7 +66,7 @@ readonly struct ParamDef
     public Type ParameterType { get; }
 
     /// <summary>
-    /// A product parameter with a null default value.
+    /// A product parameter, or the ResPackage, with a null default value.
     /// </summary>
     public bool Optional { get; }
 }
@@ -133,6 +142,11 @@ sealed class ActionDef
         ClosedProduct = closedProduct;
         IsAsync = method.IsAsynchronous;
         AsyncResultType = asyncResultType;
+        foreach( var p in parameters )
+        {
+            if( p.Kind == ParamKind.Package ) TakesPackage = true;
+            else if( p.Kind == ParamKind.PackageEnding ) TakesPackage = AfterPackageContent = true;
+        }
         var b = new System.Text.StringBuilder();
         foreach( var p in method.ParameterInfos ) b.Append( p.ParameterInfo.ParameterType.ToString() ).Append( ',' );
         Signature = b.ToString();
@@ -168,6 +182,18 @@ sealed class ActionDef
     /// The builder type B of the Closed&lt;B&gt; parameter of the action, if any.
     /// </summary>
     public Type? ClosedProduct { get; }
+
+    /// <summary>
+    /// The action takes its package (its ResPackage or its Ending&lt;ResPackage&gt;): the resource space gives
+    /// the order of its calls.
+    /// </summary>
+    public bool TakesPackage { get; }
+
+    /// <summary>
+    /// The action takes the Ending&lt;ResPackage&gt; of its package: it is called after the packages that its
+    /// package contains (otherwise before them).
+    /// </summary>
+    public bool AfterPackageContent { get; }
 
     public bool IsAsync { get; }
 
@@ -227,11 +253,16 @@ sealed class Handler
     public override string ToString() => Name;
 }
 
+/// <summary>
+/// A product type in one of the scope types where actions return it. A product type can be returned in several
+/// scope types when none of them is inside another one.
+/// </summary>
 sealed class ProductInfo
 {
-    public ProductInfo( Type type )
+    public ProductInfo( Type type, ScopeType scope )
     {
         Type = type;
+        Scope = scope;
         Producers = new List<ActionDef>();
         Closers = new List<ActionDef>();
     }
@@ -239,14 +270,14 @@ sealed class ProductInfo
     public Type Type { get; }
 
     /// <summary>
-    /// The scope type of the actions that return the product. Null when no action returns it.
+    /// The scope type of the actions that return the product.
     /// </summary>
-    public ScopeType? Scope { get; set; }
+    public ScopeType Scope { get; }
 
     public List<ActionDef> Producers { get; }
 
     /// <summary>
-    /// The actions that take the Closed&lt;B&gt; of this product.
+    /// The actions of the scope that take the Closed&lt;B&gt; of this product.
     /// </summary>
     public List<ActionDef> Closers { get; }
 

@@ -21,8 +21,8 @@ public sealed class PocoHandler
 }
 ```
 
-The tests of this project are a "fake world" that mimics the CKomposable space (an AppContext, its Apps, their parties
-and TypeScript targets): [FakeWorld](../Tests/CK.Engine.ReaDI.Tests/FakeWorld) is the best place to see everything
+The tests of this project are a "fake world" that mimics the CKomposable space (an AppContext, its Apps, their parties,
+their TypeScript and gRPC targets): [FakeWorld](../Tests/CK.Engine.ReaDI.Tests/FakeWorld) is the best place to see everything
 below at work, and `FakeWorldTests` asserts the resulting sequence of calls. Each of its folders mimics a package:
 `Models` holds what the packages declare (their engine attributes and the types they decorate), `Engines` holds
 their engine side (the scopes, the handlers and what they return).
@@ -83,8 +83,9 @@ parameters:
 - a marker of a scope (`Starting<T>`, `Ending<T>`, `OnError<T>`, `Closed<T>`; at most one);
 - otherwise the innermost of its scope parameters: the main step of that scope.
 
-Its other parameters are the `IActivityMonitor`, the outer scopes of its scope, products, and the `Closed<T>` of a
-product. A product parameter with a `null` default value is optional.
+Its other parameters are the `IActivityMonitor`, the outer scopes of its scope, products, the `Closed<T>` of a
+product, and its package (see "The package of an action"). A product parameter with a `null` default value is
+optional.
 
 Every action is called in each instance of its scope where it applies. There, an instance action is called once per
 handler object, a static action once.
@@ -108,8 +109,10 @@ On failure, the `OnError<T>` actions replace 5 and 6.
   or an interface made for it, never a type of the .NET runtime.
 - The match is exact, there is no assignability. To offer an abstraction too, an action takes the product and returns
   it as the abstraction.
-- A product type belongs to one scope type. A product is visible in the following steps of its scope instance and in
-  its inner scopes only.
+- A product is visible in the following steps of its scope instance and in its inner scopes only.
+- A product type can be returned in several scope types when none of them is inside another one (the TypeScript
+  targets and the gRPC targets of the fake world each return their `ResSpaceData`): from a scope instance, at most
+  one product of a type is visible.
 - In one scope instance, a product is returned once.
 - A required product that nothing returns in a scope instance is an error of that instance, found before any of its
   calls. An optional product is `null`.
@@ -121,16 +124,42 @@ A product can receive contributions (a builder): every action that takes it is a
 its `Closed<T>` is called once every contributor has been called, and what it returns, if anything, is the finished
 product. A contributor can be in an inner scope: the closing then waits for the child scopes (step 4).
 
+## The package of an action
+
+The implementation of an engine attribute can take the package of its decorated type (for a member: of the type that
+declares it): its `ResPackage` in the `ResSpaceData`
+([CK.ResourceSpace](https://github.com/signature-opensource/CK-ResourceSpace/blob/stable/CK.ResourceSpace/README.md))
+that is visible from the scope instance. The action waits for the space like for a product, and the space gives the
+order of its calls:
+
+- an action that takes its `ResPackage` is called before the packages that its package contains;
+- an action that takes its `Ending<ResPackage>` is called after them.
+
+```csharp
+[ReaDI]
+public void GenerateCode( IActivityMonitor monitor, TypeScriptGenContext target, ResPackage package, TypeScriptRoot code )
+
+[ReaDI]
+public void ExportContent( TypeScriptGenContext target, Ending<ResPackage> package, TypeScriptRoot code )
+```
+
+A package is not a product: no action returns it. When the decorated type is not a package of the space, the action
+fails (its method is not called). With an optional parameter (`ResPackage? package = null`), the action is called
+with `null` instead, outside the order of the space. When the space comes from an outer scope instance, a missing
+package is found when the scope instance opens, before any call in it.
+
+An action that only takes the `ResSpaceData` waits for it like for any product: the space doesn't order it.
+
+A static action, a handler of the host, an opener and an `OnError<T>` action can't take a package.
+
 ## The order of the calls
 
 In a step, the next action called is the first one whose needs are satisfied:
 
 1. what it needs: its products are returned, the contributors of the product that it closes have been called;
-2. the order of a resource space: an action that takes a `ResSpaceData`
-   ([CK.ResourceSpace](https://github.com/signature-opensource/CK-ResourceSpace/blob/stable/CK.ResourceSpace/README.md))
-   is called in the order of its packages, among the handler objects whose decorated type is a package of that space.
-   A package is called before the packages that it contains (its "head" in the space), like the main actions of a
-   scope instance are called before its child scopes;
+2. the order of a resource space: an action that takes its package is called at the place of its package in the
+   space, whatever the class of its handler. A package has two places, with the packages that it contains between
+   them: `ResPackage.Resources` for its `ResPackage`, `ResPackage.AfterResources` for its `Ending<ResPackage>`;
 3. the default order, that only makes the run deterministic: the handlers of the host as given, then the
    implementations by the name of their decorated type, then by their member; then the method name.
 
@@ -138,16 +167,17 @@ The calls are never parallel. The `OnError<T>` actions are called in the reverse
 
 ## The failures
 
-An action fails when it logs an error, when it throws, or when it returns `null` instead of a product. In the step of
-the failure, the actions that depend on the failed one are not called and the others are. Then the next steps don't
-run, the child scopes are not opened, and the `OnError<T>` actions are called (they take optional products only). A
-failed instance fails its parent: the next instances are not started. A failure in the `Ending<T>` or `Closed<T>` step
-is not followed by `OnError<T>`.
+An action fails when it logs an error, when it throws, when it returns `null` instead of a product, or when it takes
+the package of a type that is not a package of the space. In the step of the failure, the actions that depend on the
+failed one are not called and the others are. Then the next steps don't run, the child scopes are not opened, and the
+`OnError<T>` actions are called (they take optional products only). A failed instance fails its parent: the next
+instances are not started. A failure in the `Ending<T>` or `Closed<T>` step is not followed by `OnError<T>`.
 
 ## The checks
 
 - Before any call of the run, what depends on the signatures: an invalid action, an invalid scope type, a product
-  type returned by actions of different scope types, an action that takes a product of an inner scope.
+  type returned in a scope type and in one of its inner scope types, an action that takes a product of an inner
+  scope.
 - When a scope instance opens, before any call in it, what depends on who applies: a product returned twice, a scope
   type opened twice, a required product that is missing, a cycle, an action that takes a product made in a later step.
 

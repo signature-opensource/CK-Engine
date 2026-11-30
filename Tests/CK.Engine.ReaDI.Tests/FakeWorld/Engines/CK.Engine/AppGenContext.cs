@@ -40,6 +40,12 @@ public sealed class AppGenContext : IReaDIScope<GenContext>
         return this;
     }
 
+    public AppGenContext AddGrpcTarget( string name, params Type[] types )
+    {
+        Configuration.GrpcTargets.Add( new KeyValuePair<string, Type[]>( name, types ) );
+        return this;
+    }
+
     public bool Contains( ICachedType type ) => _types.Contains( type );
 
     public override string ToString() => $"App {Name}";

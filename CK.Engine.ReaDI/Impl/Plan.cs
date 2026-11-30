@@ -21,7 +21,7 @@ sealed class Plan
     readonly Dictionary<Type, ScopeType?> _scopes;
     readonly Dictionary<Type, HandlerClass?> _classes;
     readonly List<Handler> _handlers;
-    readonly Dictionary<Type, ProductInfo> _products;
+    readonly Dictionary<Type, List<ProductInfo>> _products;
     bool _success;
 
     Plan( GlobalTypeCache typeCache, Type rootType, bool debugMode )
@@ -32,15 +32,13 @@ sealed class Plan
         _scopes = new Dictionary<Type, ScopeType?>();
         _classes = new Dictionary<Type, HandlerClass?>();
         _handlers = new List<Handler>();
-        _products = new Dictionary<Type, ProductInfo>();
+        _products = new Dictionary<Type, List<ProductInfo>>();
         _success = true;
     }
 
     public IReadOnlyList<Handler> Handlers => _handlers;
 
     public ScopeType RootScope => _scopes[_rootType]!;
-
-    public ProductInfo? FindProduct( Type productType ) => _products.GetValueOrDefault( productType );
 
     /// <summary>
     /// Creates the plan. Errors are logged.
@@ -293,6 +291,16 @@ sealed class Plan
             }
             if( TypeKinds.TryGetMarker( t, out var kind, out var arg ) )
             {
+                if( arg == typeof( ResPackage ) )
+                {
+                    // The package of the action, after its content.
+                    if( kind != MarkerKind.Ending )
+                    {
+                        Fail( $"its parameter '{pi.Name}': there is no {kind}<ResPackage> (an action that takes its ResPackage is called before the packages that its package contains, one that takes its Ending<ResPackage> is called after them)" );
+                    }
+                    parameters.Add( new ParamDef( ParamKind.PackageEnding, arg, t ) );
+                    continue;
+                }
                 var argScope = GetScope( monitor, arg );
                 if( argScope != null )
                 {
@@ -322,14 +330,36 @@ sealed class Plan
                 parameters.Add( new ParamDef( ParamKind.Scope, t, t ) );
                 continue;
             }
+            if( t == typeof( ResPackage ) )
+            {
+                // The package of the action, before its content. It is not a product: no action returns it, it is
+                // found in the resource space from the decorated type of the handler object.
+                parameters.Add( new ParamDef( ParamKind.Package, t, t, pi.HasDefaultValue ) );
+                continue;
+            }
             if( !IsProductType( t, out var whyNot ) ) Fail( $"its parameter '{pi.Name}': {whyNot}" );
             bool optional = pi.HasDefaultValue;
             if( optional && pi.DefaultValue != null ) Fail( $"its parameter '{pi.Name}': the default value of an optional product is null" );
             parameters.Add( new ParamDef( ParamKind.Product, t, t, optional ) );
         }
-        foreach( var g in parameters.GroupBy( p => p.ParameterType ).Where( g => g.Count() > 1 ) )
+        int packageCount = parameters.Count( p => p.Kind is ParamKind.Package or ParamKind.PackageEnding );
+        foreach( var g in parameters.Where( p => p.Kind is not (ParamKind.Package or ParamKind.PackageEnding) )
+                                    .GroupBy( p => p.ParameterType )
+                                    .Where( g => g.Count() > 1 ) )
         {
             Fail( $"it takes two '{g.Key.Name}'" );
+        }
+        if( packageCount > 0 )
+        {
+            if( packageCount > 1 ) Fail( "it takes its package more than once (its ResPackage or its Ending<ResPackage>)" );
+            if( mi.IsStatic )
+            {
+                Fail( "it is static and takes its ResPackage: a static action has no package" );
+            }
+            else if( !typeof( EngineAttributeImpl ).IsAssignableFrom( c.Type ) )
+            {
+                Fail( $"it takes its ResPackage but '{c.Type.Name}' is not the implementation of an engine attribute: it decorates no type" );
+            }
         }
         if( closedProduct != null && parameters.Any( p => p.Kind == ParamKind.Product && p.Type == closedProduct ) )
         {
@@ -382,6 +412,10 @@ sealed class Plan
         {
             Fail( "an OnError<T> action can't close a product" );
         }
+        if( step == Step.OnError && packageCount > 0 )
+        {
+            Fail( "an OnError<T> action can't take its ResPackage" );
+        }
 
         // What it returns.
         var returnType = mi.ReturnType;
@@ -412,7 +446,12 @@ sealed class Plan
                     Fail( $"it opens '{itemScope}': an opener is a main or a Starting<T> action" );
                 }
                 if( closedProduct != null ) Fail( "an opener can't close a product" );
+                if( packageCount > 0 ) Fail( "an opener can't take its ResPackage" );
                 openedScope = itemScope;
+            }
+            else if( returnType == typeof( ResPackage ) )
+            {
+                Fail( "it returns a 'ResPackage': a package is found in its resource space, it is not a product" );
             }
             else if( GetScope( monitor, returnType ) != null )
             {
@@ -450,39 +489,34 @@ sealed class Plan
 
     #region Products
 
-    ProductInfo GetProduct( Type t )
-    {
-        if( !_products.TryGetValue( t, out var p ) )
-        {
-            p = new ProductInfo( t );
-            _products.Add( t, p );
-        }
-        return p;
-    }
-
     /// <summary>
     /// The checks across the actions, on their signatures.
     /// </summary>
     void CheckProducts( IActivityMonitor monitor )
     {
         var actions = _classes.Values.Where( c => c != null ).SelectMany( c => c!.Actions ).ToList();
-        foreach( var a in actions )
+        // A product type can be returned in several scope types when none of them is inside another one: from a
+        // scope instance, at most one product of a type is visible.
+        foreach( var byType in actions.Where( a => a.ProductType != null ).GroupBy( a => a.ProductType! ) )
         {
-            if( a.ProductType != null ) GetProduct( a.ProductType ).Producers.Add( a );
-            if( a.ClosedProduct != null ) GetProduct( a.ClosedProduct ).Closers.Add( a );
-        }
-        // A product type belongs to one scope type.
-        foreach( var p in _products.Values )
-        {
-            var scopes = p.Producers.Select( a => a.Scope ).Distinct().ToList();
-            if( scopes.Count > 1 )
+            var infos = new List<ProductInfo>();
+            foreach( var byScope in byType.GroupBy( a => a.Scope ).OrderBy( g => g.Key.Depth ) )
             {
-                Error( monitor, $"The product '{p.Type:N}' is returned by actions of different scope types ({p.Producers.Select( a => $"'{a}' in '{a.Scope}'" ).Concatenate()}): a product type belongs to one scope type." );
+                var info = new ProductInfo( byType.Key, byScope.Key );
+                info.Producers.AddRange( byScope );
+                infos.Add( info );
             }
-            else if( scopes.Count == 1 )
+            foreach( var outer in infos )
             {
-                p.Scope = scopes[0];
+                foreach( var inner in infos )
+                {
+                    if( outer != inner && outer.Scope.IsSelfOrAncestorOf( inner.Scope ) )
+                    {
+                        Error( monitor, $"The product '{byType.Key:N}' is returned in the scope '{outer.Scope}' (by {DescribeActions( outer.Producers )}) and in its inner scope '{inner.Scope}' (by {DescribeActions( inner.Producers )}): two '{byType.Key.Name}' would be visible from a '{inner.Scope}'. A product type can be returned in several scope types only when none of them is inside another one." );
+                    }
+                }
             }
+            _products.Add( byType.Key, infos );
         }
         if( !_success ) return;
         foreach( var a in actions )
@@ -490,27 +524,37 @@ sealed class Plan
             foreach( var p in a.Parameters )
             {
                 if( p.Kind != ParamKind.Product && p.Kind != ParamKind.ClosedProduct ) continue;
-                var info = GetProduct( p.Type );
-                if( info.Scope == null ) continue;
+                // When no action returns it, the scope instance says what is missing.
+                if( !_products.TryGetValue( p.Type, out var infos ) ) continue;
                 if( p.Kind == ParamKind.ClosedProduct )
                 {
-                    if( info.Scope != a.Scope )
+                    var info = infos.FirstOrDefault( i => i.Scope == a.Scope );
+                    if( info == null )
                     {
-                        Error( monitor, $"Action '{a}' closes '{p.Type.Name}' in the scope '{a.Scope}' but '{p.Type.Name}' is a product of '{info.Scope}': a product is closed in its scope." );
+                        Error( monitor, $"Action '{a}' closes '{p.Type.Name}' in the scope '{a.Scope}' but '{p.Type.Name}' is a product of {DescribeScopes( infos )}: a product is closed in its scope." );
+                    }
+                    else
+                    {
+                        info.Closers.Add( a );
                     }
                 }
-                else if( !info.Scope.IsSelfOrAncestorOf( a.Scope ) )
+                else
                 {
-                    Error( monitor, $"Action '{a}' of the scope '{a.Scope}' takes '{p.Type.Name}' that is a product of '{info.Scope}': a product is visible in its scope and in its inner scopes only." );
-                }
-                else if( info.Scope != a.Scope )
-                {
-                    info.HasInnerContributor = true;
+                    // At most one of them is visible from the scope of the action.
+                    var info = infos.FirstOrDefault( i => i.Scope.IsSelfOrAncestorOf( a.Scope ) );
+                    if( info == null )
+                    {
+                        Error( monitor, $"Action '{a}' of the scope '{a.Scope}' takes '{p.Type.Name}' that is a product of {DescribeScopes( infos )}: a product is visible in its scope and in its inner scopes only." );
+                    }
+                    else if( info.Scope != a.Scope )
+                    {
+                        info.HasInnerContributor = true;
+                    }
                 }
             }
         }
         // The closing of a builder that has contributors in the child scopes waits for them.
-        foreach( var p in _products.Values.Where( p => p.HasInnerContributor ) )
+        foreach( var p in _products.Values.SelectMany( infos => infos ).Where( p => p.HasInnerContributor ) )
         {
             foreach( var closer in p.Closers )
             {
@@ -524,6 +568,10 @@ sealed class Plan
                 }
             }
         }
+
+        static string DescribeActions( List<ActionDef> actions ) => actions.Select( a => $"'{a}'" ).Concatenate( " and " );
+
+        static string DescribeScopes( List<ProductInfo> infos ) => infos.Select( i => $"'{i.Scope}'" ).Concatenate( " and " );
     }
 
     #endregion

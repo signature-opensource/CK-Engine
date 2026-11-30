@@ -20,8 +20,13 @@ public readonly struct Starting<T> where T : class
 /// <summary>
 /// Parameter of an action that is called in each instance of the scope <typeparamref name="T"/> once its main
 /// actions and its child scopes are done, when nothing failed.
+/// <para>
+/// With <c>ResPackage</c>, it is the package of the action (the one of the decorated type of its handler object in
+/// the resource space): the action is called after the packages that its package contains. An action that takes
+/// its <c>ResPackage</c> directly is called before them.
+/// </para>
 /// </summary>
-/// <typeparam name="T">The scope type.</typeparam>
+/// <typeparam name="T">The scope type, or <c>ResPackage</c>.</typeparam>
 public readonly struct Ending<T> where T : class
 {
     readonly T _value;
@@ -29,7 +34,7 @@ public readonly struct Ending<T> where T : class
     internal Ending( T value ) => _value = value;
 
     /// <summary>
-    /// Gets the scope instance.
+    /// Gets the scope instance, or the package of the action.
     /// </summary>
     public T Value => _value;
 }

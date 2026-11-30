@@ -288,6 +288,37 @@ sealed class Runner
                         }
                     }
                 }
+                else if( p.Kind is ParamKind.Package or ParamKind.PackageEnding )
+                {
+                    // Its package is found in the resource space: the action waits for it like for a product.
+                    if( producers.TryGetValue( typeof( ResSpaceData ), out var producer ) )
+                    {
+                        if( producer == n )
+                        {
+                            Error( $"'{n.Name}' takes its ResPackage and returns the ResSpaceData." );
+                        }
+                        else if( Rank( producer.Action.Step ) > Rank( n.Action.Step ) )
+                        {
+                            Error( $"'{n.Name}' takes its ResPackage while '{producer.Name}' returns the ResSpaceData in a later step of {s.Name}." );
+                        }
+                        else
+                        {
+                            n.Deps.Add( producer );
+                        }
+                    }
+                    else if( s.Parent != null && s.Parent.TryFindProduct( typeof( ResSpaceData ), out _ ) )
+                    {
+                        // The space of an outer scope: it is known now.
+                        if( !p.Optional && FindPackage( s, n.Handler ) == null )
+                        {
+                            Error( NotAPackageMessage( s, n ) );
+                        }
+                    }
+                    else if( !p.Optional )
+                    {
+                        Error( $"'{n.Name}' takes its ResPackage: nothing returns a ResSpaceData in {s.Name}." );
+                    }
+                }
             }
         }
         if( !success ) return false;
@@ -332,30 +363,54 @@ sealed class Runner
     }
 
     /// <summary>
-    /// An action that takes a ResSpaceData is called in the order of its packages: among the handler objects whose
-    /// decorated type is a package of that space, whatever their class. The calls on a package wait for the calls
-    /// on the previous one.
+    /// The package of a handler object: the one of its decorated type (for a member, of the type that declares it)
+    /// in the resource space that is visible from the scope instance. Null when no space is visible or when the
+    /// type is not one of its packages.
     /// <para>
-    /// The position of a package is its head (<see cref="ResPackage.Resources"/>): a package is called before the
-    /// packages that it contains, like the main actions of a scope instance are called before its child scopes.
+    /// This is the only value that is derived from the decorated item of a handler object.
     /// </para>
+    /// </summary>
+    static ResPackage? FindPackage( ScopeInstance s, Handler h )
+    {
+        return h.DecoratedType != null
+               && s.TryFindProduct( typeof( ResSpaceData ), out var data )
+               && ((ResSpaceData)data!).CoreData.PackageIndex.TryGetValue( h.DecoratedType, out var package )
+                ? package
+                : null;
+    }
+
+    static string NotAPackageMessage( ScopeInstance s, Node n )
+    {
+        return $"'{n.Name}' takes its ResPackage but '{n.Handler.DecoratedType?.Name}' is not a package of the resource space of {s.Name}.";
+    }
+
+    /// <summary>
+    /// An action that takes its package is called in the order of the resource space, whatever its class. The
+    /// space gives two positions to a package, with the packages that it contains between them:
+    /// <list type="bullet">
+    ///   <item>its head (<see cref="ResPackage.Resources"/>) for an action that takes its ResPackage;</item>
+    ///   <item>its tail (<see cref="ResPackage.AfterResources"/>) for one that takes its Ending&lt;ResPackage&gt;.</item>
+    /// </list>
+    /// The calls at a position wait for the calls at the previous one.
     /// </summary>
     static void AddSpaceOrder( IEnumerable<Node> nodes, ResSpaceData data )
     {
         var index = data.CoreData.PackageIndex;
-        var concerned = nodes.Where( n => n.State == NodeState.Pending
-                                          && !n.Action.IsStatic
-                                          && n.Action.Step != Step.OnError
-                                          && n.Handler.DecoratedType != null
-                                          && n.Action.Takes( typeof( ResSpaceData ) ) )
-                             .Select( n => (Node: n, Package: index.GetValueOrDefault( n.Handler.DecoratedType! )) )
-                             .Where( x => x.Package != null );
+        var concerned = new List<(Node Node, int Position)>();
+        foreach( var n in nodes )
+        {
+            if( n.State != NodeState.Pending || !n.Action.TakesPackage || n.Handler.DecoratedType == null ) continue;
+            // A type that is not a package of the space has no position: its call fails, or gets no package when
+            // its parameter is optional.
+            if( !index.TryGetValue( n.Handler.DecoratedType, out var package ) ) continue;
+            concerned.Add( (n, n.Action.AfterPackageContent ? package.AfterResources.Index : package.Resources.Index) );
+        }
         foreach( var byStep in concerned.GroupBy( x => x.Node.Action.Step ) )
         {
             List<Node>? previous = null;
-            foreach( var byPackage in byStep.GroupBy( x => x.Package!.Resources.Index ).OrderBy( g => g.Key ) )
+            foreach( var byPosition in byStep.GroupBy( x => x.Position ).OrderBy( g => g.Key ) )
             {
-                var current = byPackage.Select( x => x.Node ).ToList();
+                var current = byPosition.Select( x => x.Node ).ToList();
                 if( previous != null )
                 {
                     foreach( var n in current ) n.Deps.UnionWith( previous );
@@ -460,10 +515,19 @@ sealed class Runner
         {
             try
             {
-                var r = a.Method.MethodInfo.Invoke( a.IsStatic ? null : n.Handler.Instance, CreateArguments( monitor, s, a ) );
-                result = a.IsAsync
-                            ? await AwaitAsync( r, a.AsyncResultType != typeof( void ) ).ConfigureAwait( false )
-                            : r;
+                var arguments = CreateArguments( monitor, s, n, out bool missingPackage );
+                if( missingPackage )
+                {
+                    // The method is not called.
+                    monitor.Error( NotAPackageMessage( s, n ) );
+                }
+                else
+                {
+                    var r = a.Method.MethodInfo.Invoke( a.IsStatic ? null : n.Handler.Instance, arguments );
+                    result = a.IsAsync
+                                ? await AwaitAsync( r, a.AsyncResultType != typeof( void ) ).ConfigureAwait( false )
+                                : r;
+                }
                 if( failed )
                 {
                     // What a failed action returns is ignored: its product doesn't exist.
@@ -510,12 +574,28 @@ sealed class Runner
         return !failed;
     }
 
-    object?[] CreateArguments( IActivityMonitor monitor, ScopeInstance s, ActionDef a )
+    object?[] CreateArguments( IActivityMonitor monitor, ScopeInstance s, Node n, out bool missingPackage )
     {
+        missingPackage = false;
+        var a = n.Action;
         var args = new object?[a.Parameters.Length];
         for( int i = 0; i < args.Length; i++ )
         {
             var p = a.Parameters[i];
+            if( p.Kind is ParamKind.Package or ParamKind.PackageEnding )
+            {
+                var package = FindPackage( s, n.Handler );
+                if( package == null )
+                {
+                    // An optional package that doesn't exist is null.
+                    missingPackage |= !p.Optional;
+                }
+                else
+                {
+                    args[i] = p.Kind == ParamKind.Package ? package : CreateMarker( p.ParameterType, package );
+                }
+                continue;
+            }
             args[i] = p.Kind switch
             {
                 ParamKind.Monitor => monitor,
