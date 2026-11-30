@@ -305,6 +305,13 @@ public sealed partial class BinPathTypeGroup
                     }
                 }
             }
+            // Then the [OptionalAlsoRegisterType]: an excluded one is simply not added.
+            AddOptionalAlsoTypes( monitor,
+                                  types.AllTypes.ToList(),
+                                  types.AllTypes.Contains,
+                                  t => types.Add( t ),
+                                  t => c.ExcludedTypes.FindExcluder( t.Type ) is Type excluder ? $"excluded from BinPath '{c.Name}' by '{excluder:N}'" : null,
+                                  $"BinPath '{c.Name}'" );
             // The configurable types of the group: their invalid declarations are logged once (by the type cache).
             var configurableTypes = ImmutableArray.CreateBuilder<ICachedType>();
             foreach( var t in types.AllTypes.OrderBy( t => t.CSharpName, StringComparer.Ordinal ) )

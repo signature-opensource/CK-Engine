@@ -17,8 +17,9 @@ For each BinPath, the types of its assemblies are completed by its configuration
 1. its `BinPathConfiguration.ExcludedTypes` are removed, with everything that is one of them (see [Exclusion](#exclusion));
 2. its `BinPathConfiguration.Types` are added (with their configured kind);
 3. the `Types` of its named type sets are added: the inclusion in a set is an inclusion in the BinPath;
-4. the `[AlsoRegisterType]` closure of the selection is added: it is the last step, and it cannot bring back an
-   excluded type (an error).
+4. the `[AlsoRegisterType]` closure of the selection is added: it cannot bring back an excluded type (an error);
+5. then the `[OptionalAlsoRegisterType]` of the selection, each one with its own closure: an excluded one (or one whose
+   `[AlsoRegisterType]` are excluded) is simply not added (logged).
 
 The BinPaths that share the same assemblies and the same type configuration form one group: `BinPathTypeGroup.Configurations`
 lists them, `BinPathTypeGroup.ConfiguredTypes` holds their types and `BinPathTypeGroup.Signature` identifies them.
@@ -46,7 +47,8 @@ or the group), parents first:
   an application eventually uses while keeping the unused code out.
 - **Its other types** are the ones of its parent minus its `ExcludedTypes`.
 - The `[AlsoRegisterType]` closure of its members applies last: it cannot bring back a type excluded by the set, one
-  of its ancestors or the BinPath (an error).
+  of its ancestors or the BinPath (an error). Then their `[OptionalAlsoRegisterType]`, as for the BinPath: an excluded
+  target is not added.
 
 A root that is excluded from the set (or not in its parent), a required package that is not a candidate are errors.
 

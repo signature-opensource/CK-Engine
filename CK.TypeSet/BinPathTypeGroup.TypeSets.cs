@@ -131,6 +131,20 @@ public sealed partial class BinPathTypeGroup
                 }
                 if( !alsoOk ) return null;
             }
+            // Then the [OptionalAlsoRegisterType]: a type excluded by this set, its ancestors or the BinPath is simply not added.
+            AddOptionalAlsoTypes( monitor,
+                                  members.ToList(),
+                                  members.Contains,
+                                  t => members.Add( t ),
+                                  t =>
+                                  {
+                                      for( var e = s; e != null; e = FindParent( c, e ) )
+                                      {
+                                          if( excluded[e].FindExcluder( t.Type ) is Type x ) return $"excluded from {e} by '{x:N}'";
+                                      }
+                                      return c.ExcludedTypes.FindExcluder( t.Type ) is Type b ? $"excluded from BinPath '{c.Name}' by '{b:N}'" : null;
+                                  },
+                                  s.ToString() );
             monitor.Info( $"{s}: {members.Count} of the {parentMembers.Count} types of its parent, {closure.Count} of its {candidates.Count} candidate packages." );
             result.Add( s.Name, members );
             return members;

@@ -81,6 +81,61 @@ public class TypeSetTests
         }
     }
 
+    [OptionalAlsoRegisterType<OptionalTarget, TargetWithAlso>]
+    public class WithOptionalAlso : IRealObject
+    {
+    }
+
+    public class OptionalTarget : IRealObject
+    {
+    }
+
+    [AlsoRegisterType<AlsoOfTarget>]
+    public class TargetWithAlso : IRealObject
+    {
+    }
+
+    public class AlsoOfTarget : IRealObject
+    {
+    }
+
+    [Test]
+    public void an_OptionalAlsoRegisterType_target_is_added_with_its_closure_unless_it_is_excluded()
+    {
+        var configuration = new EngineConfiguration();
+        configuration.FirstBinPath.Types.Add( typeof( WithOptionalAlso ) );
+        var party = new TypeSetConfiguration( "$Party" );
+        party.ExcludedTypes.Add( typeof( OptionalTarget ) );
+        configuration.FirstBinPath.AddTypeSet( party );
+        var other = new TypeSetConfiguration( "$Other" );
+        // TargetWithAlso can't be there without AlsoOfTarget.
+        other.ExcludedTypes.Add( typeof( AlsoOfTarget ) );
+        configuration.FirstBinPath.AddTypeSet( other );
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            var result = BinPathTypeGroup.Run( TestHelper.Monitor, configuration ).ShouldNotBeNull();
+            result.Success.ShouldBeTrue();
+            var g = result.Groups.ShouldHaveSingleItem();
+            g.ConfiguredTypes.AllTypes.Select( cT => cT.Type )
+                .ShouldBe( [typeof( WithOptionalAlso ), typeof( OptionalTarget ), typeof( TargetWithAlso ), typeof( AlsoOfTarget )], ignoreOrder: true );
+            // An excluded target is not an error: it is not added.
+            g.TypeSets["$Party"].Select( cT => cT.Type )
+                .ShouldBe( [typeof( WithOptionalAlso ), typeof( TargetWithAlso ), typeof( AlsoOfTarget )], ignoreOrder: true );
+            g.TypeSets["$Other"].Select( cT => cT.Type )
+                .ShouldBe( [typeof( WithOptionalAlso ), typeof( OptionalTarget )], ignoreOrder: true );
+            texts.ShouldContain( t => t.Contains( "is not added to TypeSet '$Party'" ) );
+            texts.ShouldContain( t => t.Contains( "is not added to TypeSet '$Other'" ) && t.Contains( "its [AlsoRegisterType<AlsoOfTarget>]" ) );
+        }
+        // At the BinPath level.
+        configuration = new EngineConfiguration();
+        configuration.FirstBinPath.Types.Add( typeof( WithOptionalAlso ) );
+        configuration.FirstBinPath.ExcludedTypes.Add( typeof( OptionalTarget ) );
+        var single = BinPathTypeGroup.Run( TestHelper.Monitor, configuration ).ShouldNotBeNull();
+        single.Success.ShouldBeTrue();
+        single.Groups.ShouldHaveSingleItem().ConfiguredTypes.AllTypes.Select( cT => cT.Type )
+              .ShouldBe( [typeof( WithOptionalAlso ), typeof( TargetWithAlso ), typeof( AlsoOfTarget )], ignoreOrder: true );
+    }
+
     public interface IRepository<T> { }
     public class UserRepository : IRepository<string>, IRealObject { }
     public class SpecializedObject : RootObject { }
