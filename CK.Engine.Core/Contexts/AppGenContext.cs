@@ -73,6 +73,11 @@ public sealed class AppGenContext : IReaDIScope<GenContext>
         Throw.CheckNotNullArgument( monitor );
         Throw.CheckNotNullArgument( configurable );
         model = null;
+        if( configurable.Type.IsDefined( typeof( ConfigurableRealObjectAttribute ), inherit: true ) )
+        {
+            monitor.Error( $"'{configurable.CSharpName}' is a configurable real object: it is configured by the AppContext (\"{AppContextConfiguration.RealObjectsKey}\"), the GenContext reads it." );
+            return false;
+        }
         if( !configurable.TryGetConfigurableType( monitor, out var attr ) ) return false;
         var singleton = configurable.Type.GetCustomAttribute<ConfigurationSectionAttribute>( inherit: false );
         if( singleton == null )

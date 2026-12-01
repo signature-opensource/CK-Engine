@@ -30,6 +30,7 @@ of CK.ConfigurationModel; the build burns them too, so that the run's signature 
 | Configurable type | Scope | Its section | Its presence |
 |---|---|---|---|
 | A singleton, `[ConfigurationSection( "Name" )]` | `AppGenContext` | `"Singletons:Name"` | no activation: enabled when the App contains it (its key can't be `false`) |
+| A configurable real object, `[ConfigurableRealObject( "Name" )]` | `GenContext` | `"RealObjects:Name"` at the root | no activation: enabled when an App contains it (its key can't be `false`) |
 | An AppContext aspect, `[AppContextAspect( "Name", activation )]` | `GenContext` | `"Aspects:Name"` at the root | the presence rule, when an App contains it |
 
 - **The return contract:** `false` is an error (logged: an invalid value, an unknown key, a `false` key of a Required
@@ -39,7 +40,10 @@ of CK.ConfigurationModel; the build burns them too, so that the run's signature 
   is enabled by its key (`true` or a section), a ByDefault or Required one unless its key is `false` (an error for a
   Required one). Without configuration, it applies to an empty one: the model has its defaults (null for an Optional
   aspect).
-- **The model** is found by `ConfigurationOwner.TryGet`: the type itself when it is a configuration model (an
+- **A configurable real object is its own model:** the model is an instance of its most specialized type in the run
+  (the only leaf class of the unified group derived from the decorated one: `GenContext.TryGetRealObjects`, the rules of
+  `ConfigurableRealObjects` of CK.Engine.Configuration), that the `TModel` must accept.
+- **The model** of the other types is found by `ConfigurationOwner.TryGet`: the type itself when it is a configuration model (an
   `IConfigurationModel`, like the singleton `GlobalizationConfiguration`), otherwise the model parameter of its
   constructor: a type configured by its own decorated properties can't be read here. The options of
   an aspect are reserved keys of its section.

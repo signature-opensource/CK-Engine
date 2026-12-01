@@ -58,6 +58,23 @@ public class ReadConfigurationTests
         public string? Other { get; init; }
     }
 
+    // A configurable real object: its own model, configured by the AppContext.
+    [ConfigurableRealObject( "Server" )]
+    public class TestServer : IRealObject, IConfigurationModel
+    {
+        [Compile]
+        public string Name { get; init; } = "Default";
+
+        // Not a Compile value: never read by the Compile view.
+        public string? Other { get; init; }
+    }
+
+    public class SpecializedServer : TestServer
+    {
+        [Compile]
+        public int Port { get; init; } = 80;
+    }
+
     [ConfigurationSection( "Own" )]
     public sealed class WithOwnProperties
     {
@@ -230,5 +247,58 @@ public class ReadConfigurationTests
             app.TryReadConfiguration<object>( TestHelper.Monitor, app.Group.TypeCache.Get( typeof( TestSingleton ) ), out _ ).ShouldBeFalse();
             texts.ShouldContain( t => t.Contains( "is configured by the model" ) );
         }
+    }
+
+    [Test]
+    public void a_configurable_real_object_is_read_by_the_GenContext()
+    {
+        var gen = CreateGenContext( Ckonf( """{ "RealObjects": { "Server": { "Name": "Configured", "Other": "Not read" } }, "App": {} }""" ), typeof( TestServer ) );
+        var type = gen.Apps[0].Group.TypeCache.Get( typeof( TestServer ) );
+        gen.TryReadConfiguration<TestServer>( TestHelper.Monitor, type, out var model ).ShouldBeTrue();
+        model.ShouldNotBeNull().Name.ShouldBe( "Configured" );
+        model.Other.ShouldBeNull( "Only the Compile values are read." );
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            // An App reads its singletons only.
+            gen.Apps[0].TryReadConfiguration<TestServer>( TestHelper.Monitor, type, out _ ).ShouldBeFalse();
+            texts.ShouldContain( t => t.Contains( "is a configurable real object: it is configured by the AppContext" ) );
+        }
+    }
+
+    [Test]
+    public void the_model_of_a_real_object_is_its_most_specialized_type()
+    {
+        var gen = CreateGenContext( Ckonf( """{ "RealObjects": { "Server": { "Name": "Configured", "Port": 443 } }, "App": {} }""" ),
+                                    typeof( TestServer ),
+                                    typeof( SpecializedServer ) );
+        // The engine of the decorated type reads it: the instance is the specialization.
+        gen.TryReadConfiguration<TestServer>( TestHelper.Monitor, gen.Apps[0].Group.TypeCache.Get( typeof( TestServer ) ), out var model ).ShouldBeTrue();
+        var specialized = model.ShouldBeOfType<SpecializedServer>();
+        specialized.Name.ShouldBe( "Configured" );
+        specialized.Port.ShouldBe( 443 );
+    }
+
+    [TestCase( null )]
+    [TestCase( """{ "App": {} }""" )]
+    [TestCase( """{ "RealObjects": { "Server": true }, "App": {} }""" )]
+    public void a_real_object_without_section_has_its_defaults( string? json )
+    {
+        var gen = CreateGenContext( json != null ? Ckonf( json ) : null, typeof( TestServer ) );
+        gen.TryReadConfiguration<TestServer>( TestHelper.Monitor, gen.Apps[0].Group.TypeCache.Get( typeof( TestServer ) ), out var model ).ShouldBeTrue();
+        model.ShouldNotBeNull().Name.ShouldBe( "Default" );
+    }
+
+    [Test]
+    public void a_real_object_cannot_be_false_and_is_null_when_it_is_in_no_App()
+    {
+        var gen = CreateGenContext( Ckonf( """{ "RealObjects": { "Server": false }, "App": {} }""" ), typeof( TestServer ) );
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            gen.TryReadConfiguration<TestServer>( TestHelper.Monitor, gen.Apps[0].Group.TypeCache.Get( typeof( TestServer ) ), out _ ).ShouldBeFalse();
+            texts.ShouldContain( "The real object 'Server' is required: it can't be false." );
+        }
+        var without = CreateGenContext( Ckonf( """{ "RealObjects": { "Server": { "Name": "Configured" } }, "App": {} }""" ), typeof( TestSingleton ) );
+        without.TryReadConfiguration<TestServer>( TestHelper.Monitor, without.Apps[0].Group.TypeCache.Get( typeof( TestServer ) ), out var model ).ShouldBeTrue();
+        model.ShouldBeNull();
     }
 }
