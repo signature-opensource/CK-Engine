@@ -39,9 +39,9 @@ of CK.ConfigurationModel; the build burns them too, so that the run's signature 
   is enabled by its key (`true` or a section), a ByDefault or Required one unless its key is `false` (an error for a
   Required one). Without configuration, it applies to an empty one: the model has its defaults (null for an Optional
   aspect).
-- **The model** is the `[ConfigurationModel]` parameter of the type's constructor (`ConfigurationOwner.TryGet`), or the
-  type itself when it is a `[ConfigurationModel]` class (a singleton that is its own model, like
-  `GlobalizationConfiguration`): a type configured by its own decorated properties can't be read here. The options of
+- **The model** is found by `ConfigurationOwner.TryGet`: the type itself when it is a configuration model (an
+  `IConfigurationModel`, like the singleton `GlobalizationConfiguration`), otherwise the model parameter of its
+  constructor: a type configured by its own decorated properties can't be read here. The options of
   an aspect are reserved keys of its section.
 - **The other configurable types** (the features of the parties, their options) have their own place, with their own
   layers (the `"Defaults"` of a party): the engine of their model finds their sections from `AppGenContext.Configuration`

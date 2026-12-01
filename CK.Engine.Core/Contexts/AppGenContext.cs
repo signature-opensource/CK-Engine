@@ -55,7 +55,7 @@ public sealed class AppGenContext : IReaDIScope<GenContext>
     /// Compile view of its model (only its <see cref="ConfigurationLevel.Compile"/> values are read, see
     /// <c>ConfigurationModelReader.TryReadCompileView</c>), from its section <c>"Singletons:Name"</c> in the
     /// <see cref="Configuration"/>. Its model is the model parameter of its constructor, or the singleton itself when it
-    /// is a <see cref="ConfigurationModelAttribute"/> class (its own model).
+    /// is a configuration model (an <see cref="IConfigurationModel"/>: its own model).
     /// <para>
     /// A singleton has no activation: it is enabled when the App contains it, with its defaults without a section (its
     /// key can't be <c>false</c>). The model is null when the App doesn't contain it. Without configuration, the model has

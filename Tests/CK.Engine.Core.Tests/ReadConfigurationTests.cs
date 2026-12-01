@@ -15,8 +15,7 @@ namespace CK.Engine.Core.Tests;
 [TestFixture]
 public class ReadConfigurationTests
 {
-    [ConfigurationModel]
-    public sealed class TestModel
+    public sealed class TestModel : IConfigurationModel
     {
         [Compile]
         public string Name { get; init; } = "Default";
@@ -50,8 +49,7 @@ public class ReadConfigurationTests
 
     // A singleton that is its own model.
     [ConfigurationSection( "Self" )]
-    [ConfigurationModel]
-    public sealed class SelfModel
+    public sealed class SelfModel : IConfigurationModel
     {
         [Compile]
         public string Name { get; init; } = "Default";
