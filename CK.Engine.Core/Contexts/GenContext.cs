@@ -171,7 +171,7 @@ public sealed class GenContext
         if( !TryGetRealObject( monitor, configurable, typeof( TModel ), out var r ) ) return false;
         if( r == null ) return true;
         var key = _configuration?.TryGetSection( r.SectionPath );
-        if( !ConfigurableTypePresence.TryGetPresence( monitor, key, TypeActivation.Required, "real object", r.Name, out _ ) ) return false;
+        if( !ConfigurableTypePresence.CheckWithoutActivation( monitor, key, "real object", r.Name ) ) return false;
         var path = key?.Path ?? (_configuration != null ? $"{_configuration.Path}:{r.SectionPath}" : r.SectionPath);
         if( !ConfigurationModelDescription.TryGet( r.Type, out var description, out var error ) )
         {

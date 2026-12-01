@@ -98,7 +98,7 @@ public sealed class AppGenContext : IReaDIScope<GenContext>
             return false;
         }
         if( !Contains( configurable ) ) return true;
-        return ConfigurationReading.TryRead( monitor, configurable, _configuration, $"{AppContextConfiguration.SingletonsKey}:{singleton.Name}", TypeActivation.Required, "singleton", singleton.Name, null, out model );
+        return ConfigurationReading.TryRead( monitor, configurable, _configuration, $"{AppContextConfiguration.SingletonsKey}:{singleton.Name}", "singleton", singleton.Name, null, out model );
     }
 
     /// <summary>

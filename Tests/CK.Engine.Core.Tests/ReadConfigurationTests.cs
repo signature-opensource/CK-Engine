@@ -150,7 +150,7 @@ public class ReadConfigurationTests
         {
             app.TryReadConfiguration<TestModel>( TestHelper.Monitor, app.Group.TypeCache.Get( typeof( TestSingleton ) ), out var model ).ShouldBeFalse();
             model.ShouldBeNull();
-            texts.ShouldContain( "The singleton 'Test' is required: it can't be false." );
+            texts.ShouldContain( "The singleton 'Test' can't be false." );
         }
     }
 
@@ -267,7 +267,7 @@ public class ReadConfigurationTests
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
         {
             gen.TryReadConfiguration<TestServer>( TestHelper.Monitor, gen.Apps[0].Group.TypeCache.Get( typeof( TestServer ) ), out _ ).ShouldBeFalse();
-            texts.ShouldContain( "The real object 'Server' is required: it can't be false." );
+            texts.ShouldContain( "The real object 'Server' can't be false." );
         }
         var without = CreateGenContext( Ckonf( """{ "RealObjects": { "Server": { "Name": "Configured" } }, "App": {} }""" ), typeof( TestSingleton ) );
         without.TryReadConfiguration<TestServer>( TestHelper.Monitor, without.Apps[0].Group.TypeCache.Get( typeof( TestServer ) ), out var model ).ShouldBeTrue();

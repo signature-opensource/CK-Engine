@@ -32,11 +32,11 @@ of CK.ConfigurationModel; the build burns them too, so that the run's signature 
 | A singleton, `[ConfigurationSection( "Name" )]` | `AppGenContext` | `"Singletons:Name"` | no activation: enabled when the App contains it (its key can't be `false`) |
 | A configurable real object, `[ConfigurableRealObject( "Name" )]` | `GenContext` | `"RealObjects:Name"` at the root | no activation: enabled when an App contains it (its key can't be `false`) |
 
-- **The return contract:** `false` is an error (logged: an invalid value, an unknown key, a `false` key of a Required
-  type, a type of another kind, a model that is not the type's); `true` with a null model is a disabled type (not in
-  the scope, or its key says so); `true` with a model is an enabled type.
+- **The return contract:** `false` is an error (logged: an invalid value, an unknown key, a `false` key, a type of
+  another kind, a model that is not the type's); `true` with a null model is a type that is not in the scope; `true`
+  with a model is an enabled type.
 - **The presence rule** is the App builder's (`ConfigurableTypePresence` of CK.Engine.Configuration): a singleton and a
-  configurable real object have no activation (as a Required type, their key can't be `false`). Without configuration,
+  configurable real object have no activation (`ConfigurableTypePresence.CheckWithoutActivation`: their key can't be `false`). Without configuration,
   the model has its defaults.
 - **A configurable real object is its own model:** the model is an instance of its most specialized type in the run
   (the only leaf class of the unified group derived from the decorated one: `GenContext.TryGetRealObjects`, the rules of

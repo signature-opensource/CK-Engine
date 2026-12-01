@@ -12,15 +12,14 @@ namespace CK.TypeSet.Tests;
 [AttributeUsage( AttributeTargets.Class, AllowMultiple = true, Inherited = false )]
 public sealed class TestConfigurableAttribute : Attribute, IConfigurableTypeAttribute
 {
-    public TestConfigurableAttribute( string name, TypeActivation activation )
+    public TestConfigurableAttribute( string name )
     {
         Name = name;
-        Activation = activation;
     }
 
     public string Name { get; }
 
-    public TypeActivation Activation { get; }
+    public bool OptOut { get; init; }
 }
 
 [AttributeUsage( AttributeTargets.Class, Inherited = false )]
@@ -36,13 +35,13 @@ public class PackageClosureTests
 
     public sealed class Req : IResourceGroup { }
 
-    [TestConfigurable( "One", TypeActivation.ByDefault ), Requires<Req>]
+    [TestConfigurable( "One", OptOut = true ), Requires<Req>]
     public sealed class Feature1 : IResourceGroup { }
 
-    [TestConfigurable( "Http", TypeActivation.Required )]
+    [TestConfigurable( "Http", OptOut = true )]
     public sealed class HttpDriver : IResourceGroup { }
 
-    [TestConfigurable( "Opt", TypeActivation.Optional )]
+    [TestConfigurable( "Opt" )]
     public sealed class OptFeature : IResourceGroup { }
 
     [TestOptional]
@@ -216,14 +215,12 @@ public class PackageClosureTests
         RunFails( Create( party, client ), "that its ancestor TypeSet '$Party' excludes" );
     }
 
-    [TestConfigurable( "NotAPackage", TypeActivation.Optional )] public sealed class NotAPackage { }
-    [TestConfigurable( "Bad-Name", TypeActivation.Optional )] public sealed class BadName : IResourceGroup { }
-    [TestConfigurable( "NoActivation", TypeActivation.None )] public sealed class NoActivation : IResourceGroup { }
-    [TestConfigurable( "One", TypeActivation.Optional ), TestConfigurable( "Two", TypeActivation.Optional )] public sealed class TwoNames : IResourceGroup { }
+    [TestConfigurable( "NotAPackage" )] public sealed class NotAPackage { }
+    [TestConfigurable( "Bad-Name" )] public sealed class BadName : IResourceGroup { }
+    [TestConfigurable( "One" ), TestConfigurable( "Two" )] public sealed class TwoNames : IResourceGroup { }
 
     [TestCase( typeof( NotAPackage ), "it is not a package (a concrete IResourceGroup)" )]
     [TestCase( typeof( BadName ), "The configuration name 'Bad-Name'" )]
-    [TestCase( typeof( NoActivation ), "must be Optional, ByDefault or Required (it is 'None')" )]
     [TestCase( typeof( TwoNames ), "has 2 configurable type attributes" )]
     public void an_invalid_configurable_type_is_an_error_of_the_group( Type t, string expected )
     {

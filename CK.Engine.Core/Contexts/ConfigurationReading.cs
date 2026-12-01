@@ -7,8 +7,8 @@ using System.Linq;
 
 namespace CK.Setup;
 
-// What AppGenContext uses to read the configuration of a configurable type: the presence rule
-// (ConfigurableTypePresence), then the Compile view of its model.
+// What AppGenContext uses to read the configuration of a singleton: the rule of a type without activation
+// (ConfigurableTypePresence.CheckWithoutActivation), then the Compile view of its model.
 static class ConfigurationReading
 {
     // The configuration of the AppContext as an immutable section: a root that is not a section is named "ckonf" (the
@@ -27,13 +27,12 @@ static class ConfigurationReading
         }
     }
 
-    // Reads the Compile view of the model of a configurable type, from its key under its parent section (the root of the
-    // App or of the AppContext, null without configuration). The model is null when the type is disabled.
+    // Reads the Compile view of the model of a type without activation (a singleton), from its key under its parent
+    // section (the root of the App, null without configuration).
     public static bool TryRead<TModel>( IActivityMonitor monitor,
                                         ICachedType configurable,
                                         ImmutableConfigurationSection? parent,
                                         string keyPath,
-                                        TypeActivation activation,
                                         string kind,
                                         string name,
                                         IEnumerable<string>? reservedKeys,
@@ -57,8 +56,7 @@ static class ConfigurationReading
             return false;
         }
         var key = parent?.TryGetSection( keyPath );
-        if( !ConfigurableTypePresence.TryGetPresence( monitor, key, activation, kind, name, out var isPresent ) ) return false;
-        if( !isPresent ) return true;
+        if( !ConfigurableTypePresence.CheckWithoutActivation( monitor, key, kind, name ) ) return false;
         var path = key?.Path ?? (parent != null ? $"{parent.Path}:{keyPath}" : keyPath);
         var collector = new UserMessageCollector( new CurrentCultureInfo( new TranslationService(), NormalizedCultureInfo.CodeDefault ) );
         bool success = ConfigurationModelReader.TryReadCompileView( [ConfigurableTypePresence.GetSection( key )], path, collector, out model, reservedKeys );
