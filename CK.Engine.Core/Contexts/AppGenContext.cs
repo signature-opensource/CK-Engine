@@ -22,6 +22,9 @@ public sealed class AppGenContext : IReaDIScope<GenContext>
     readonly IReadOnlyDictionary<object, object>? _unifiedMemory;
     readonly Dictionary<object, object> _memory;
     readonly ImmutableConfigurationSection? _configuration;
+    // The configurable real objects and singletons of the App, null until computed, empty on error.
+    IReadOnlyList<ConfigurableType>? _configurableTypes;
+    bool _configurableTypesError;
 
     internal AppGenContext( int appContextCount,
                             BinPathTypeGroup group,
@@ -43,7 +46,7 @@ public sealed class AppGenContext : IReaDIScope<GenContext>
     /// unifies several BinPaths has the section of the first one). Null without configuration and for the purely unified
     /// App.
     /// <para>
-    /// The handlers read the configuration of a configurable type with <see cref="TryReadConfiguration{TModel}"/>. The
+    /// The handlers read the configuration of a configurable singleton with <see cref="TryReadConfiguration{T}"/>. The
     /// engine of a model whose configurable types have their own place (the features of the parties, their options) finds
     /// their sections itself, from this one (with <c>ConfigurableTypePresence</c> and <c>ConfigurationModelReader</c>).
     /// </para>
@@ -51,54 +54,71 @@ public sealed class AppGenContext : IReaDIScope<GenContext>
     public ImmutableConfigurationSection? Configuration => _configuration;
 
     /// <summary>
-    /// Reads the configuration of a singleton of this App (<see cref="ConfigurationSectionAttribute"/> "Name"): the
-    /// Compile view of its model (only its <see cref="ConfigurationLevel.Compile"/> values are read, see
-    /// <c>ConfigurationModelReader.TryReadCompileView</c>), from its section <c>"Singletons:Name"</c> in the
-    /// <see cref="Configuration"/>. Its model is the model parameter of its constructor, or the singleton itself when it
-    /// is a configuration model (an <see cref="IConfigurationModel"/>: its own model).
-    /// <para>
-    /// A singleton has no activation: it is enabled when the App contains it, with its defaults without a section (its
-    /// key can't be <c>false</c>). The model is null when the App doesn't contain it. Without configuration, the model has
-    /// its defaults. The other configurable types (the features of the parties, the options) have their own place: the
-    /// engine of their model reads them (see <see cref="Configuration"/>).
-    /// </para>
+    /// Gets the configurable real objects and the configurable singletons of this App (the configurable types without
+    /// activation of its type set), checked by <c>ConfigurableTypes.TryCollect</c> (their errors are logged once). The
+    /// <see cref="ConfigurableType.Type"/> of each one is its most specialized type in this App: its model here.
     /// </summary>
-    /// <typeparam name="TModel">The configuration model of the singleton.</typeparam>
     /// <param name="monitor">The monitor that receives the errors.</param>
-    /// <param name="configurable">The singleton type.</param>
-    /// <param name="model">The Compile view of the model, null when the singleton is not in this App or on error.</param>
-    /// <returns>True on success (in this App or not), false on error (an invalid value, a <c>false</c> key, a type that is not a singleton).</returns>
-    public bool TryReadConfiguration<TModel>( IActivityMonitor monitor, ICachedType configurable, out TModel? model ) where TModel : class
+    /// <param name="configurableTypes">The configurable types of this App, ordered by their name.</param>
+    /// <returns>True on success, false on error.</returns>
+    public bool TryGetConfigurableTypes( IActivityMonitor monitor, out IReadOnlyList<ConfigurableType> configurableTypes )
     {
         Throw.CheckNotNullArgument( monitor );
-        Throw.CheckNotNullArgument( configurable );
+        if( _configurableTypes == null )
+        {
+            _configurableTypesError = !ConfigurableTypes.TryCollect( monitor, _group.ConfiguredTypes.AllTypes.Select( t => t.Type ), out var all );
+            _configurableTypes = _configurableTypesError ? [] : all;
+        }
+        else if( _configurableTypesError )
+        {
+            monitor.Error( $"The configurable real objects and singletons of '{_group.GroupName}' are invalid (see the previous errors)." );
+        }
+        configurableTypes = _configurableTypes;
+        return !_configurableTypesError;
+    }
+
+    /// <summary>
+    /// Reads the configuration of a configurable singleton of this App (an <see cref="IConfigurableSingletonAutoService"/>
+    /// named by its <see cref="ConfigurableSingletonAttribute"/>): the Compile view of its model (only its
+    /// <see cref="ConfigurationLevel.Compile"/> values are read, see <c>ConfigurationModelReader.TryReadCompileView</c>),
+    /// from its section, the root key <c>"Name"</c> of the <see cref="Configuration"/>.
+    /// <para>
+    /// A configurable singleton is its own model: the model is an instance of its most specialized type in this App (the
+    /// only leaf class of the App derived from the decorated one, see <see cref="TryGetConfigurableTypes"/>). It has no
+    /// activation: it is enabled when the App contains it, with its defaults without a section (its key can't be
+    /// <c>false</c>). The model is null when the App doesn't contain <typeparamref name="T"/>. Without configuration, the
+    /// model has its defaults.
+    /// </para>
+    /// <para>
+    /// A configurable real object is read by the <see cref="GenContext"/> (the AppContext configures it). The configurable
+    /// packages (the features of the parties, the options) have their own place: the engine of their model reads them
+    /// (see <see cref="Configuration"/>).
+    /// </para>
+    /// </summary>
+    /// <typeparam name="T">The configurable singleton: the decorated class or one of its specializations.</typeparam>
+    /// <param name="monitor">The monitor that receives the errors.</param>
+    /// <param name="model">The Compile view of the model, null when the singleton is not in this App or on error.</param>
+    /// <returns>True on success (in this App or not), false on error (an invalid value, a <c>false</c> key, a type that is not a configurable singleton).</returns>
+    public bool TryReadConfiguration<T>( IActivityMonitor monitor, out T? model ) where T : class
+    {
+        Throw.CheckNotNullArgument( monitor );
         model = null;
-        if( configurable.Type.IsDefined( typeof( ConfigurableRealObjectAttribute ), inherit: true ) )
+        if( typeof( IConfigurableRealObject ).IsAssignableFrom( typeof( T ) ) )
         {
-            monitor.Error( $"'{configurable.CSharpName}' is a configurable real object: it is configured by the AppContext (\"{AppContextConfiguration.RealObjectsKey}\"), the GenContext reads it." );
+            monitor.Error( $"'{typeof( T ).ToCSharpName()}' is a configurable real object: it is configured by the AppContext, the GenContext reads it." );
             return false;
         }
-        if( !configurable.TryGetConfigurableType( monitor, out var attr ) ) return false;
-        var singleton = configurable.Type.GetCustomAttribute<ConfigurationSectionAttribute>( inherit: false );
-        if( singleton == null )
+        if( !typeof( IConfigurableSingletonAutoService ).IsAssignableFrom( typeof( T ) ) )
         {
-            monitor.Error( attr == null
-                            ? $"'{configurable.CSharpName}' is not a singleton ([ConfigurationSection]): it has no configuration in the App."
-                            : $"The section of '{configurable.CSharpName}' ('{attr.Name}', [{attr.GetType().ToCSharpName()}]) is not a section of the App: the engine of its model reads it." );
+            monitor.Error( $"'{typeof( T ).ToCSharpName()}' is not a configurable singleton (IConfigurableSingletonAutoService): it has no section in the App (a feature or an option is read by the engine of its model)." );
             return false;
         }
-        if( attr != null )
-        {
-            monitor.Error( $"'{configurable.CSharpName}' is a singleton ([ConfigurationSection( \"{singleton.Name}\" )]) and a configurable type ('{attr.Name}'): a type has one configuration." );
-            return false;
-        }
-        if( string.IsNullOrWhiteSpace( singleton.Name ) || singleton.Name.Contains( ':' ) )
-        {
-            monitor.Error( $"Invalid [ConfigurationSection( \"{singleton.Name}\" )] on '{configurable.CSharpName}': a section is a key of the singletons of the App." );
-            return false;
-        }
-        if( !Contains( configurable ) ) return true;
-        return ConfigurationReading.TryRead( monitor, configurable, _configuration, $"{AppContextConfiguration.SingletonsKey}:{singleton.Name}", "singleton", singleton.Name, null, out model );
+        if( !TryGetConfigurableTypes( monitor, out var all ) ) return false;
+        var c = ConfigurationReading.Find( all, ConfigurableTypeKind.Singleton, typeof( T ) );
+        if( c == null ) return true;
+        if( !ConfigurationReading.TryRead( monitor, c, _configuration, compileView: true, null, out var o ) ) return false;
+        model = (T?)o;
+        return true;
     }
 
     /// <summary>

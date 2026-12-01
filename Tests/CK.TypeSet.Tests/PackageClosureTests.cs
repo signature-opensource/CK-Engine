@@ -10,7 +10,7 @@ using static CK.Testing.MonitorTestHelper;
 namespace CK.TypeSet.Tests;
 
 [AttributeUsage( AttributeTargets.Class, AllowMultiple = true, Inherited = false )]
-public sealed class TestConfigurableAttribute : Attribute, IConfigurableTypeAttribute
+public sealed class TestConfigurableAttribute : Attribute, IConfigurablePackageAttribute
 {
     public TestConfigurableAttribute( string name )
     {

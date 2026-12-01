@@ -23,38 +23,37 @@ section of an App: `"App"` for the single App of the AppContext, otherwise the i
 App's (`AppContextConfiguration.FindAppSection`); a group that unifies several BinPaths has the one of the first; the
 purely unified App has none.
 
-A handler reads the configuration of a configurable type with `TryReadConfiguration<TModel>( monitor, configurable,
-out model )`: the **Compile view** of its model (only its `[Compile]` values are read: `ConfigurationModelReader.TryReadCompileView`
-of CK.ConfigurationModel; the build burns them too, so that the run's signature sees a change).
+A handler reads the configuration of a configurable real object or of a configurable singleton with
+`TryReadConfiguration<T>( monitor, out model )`: the **Compile view** of its model (only its `[Compile]` values are
+read: `ConfigurationModelReader.TryReadCompileView` of CK.ConfigurationModel; the build burns them too, so that the
+run's signature sees a change). The two kinds are dependency-free configuration objects that are their own model: `T`
+is the class that declares the name, or one of its specializations.
 
-| Configurable type | Scope | Its section | Its presence |
+| Configurable type | Scope | Its section | Its model |
 |---|---|---|---|
-| A singleton, `[ConfigurationSection( "Name" )]` | `AppGenContext` | `"Singletons:Name"` | no activation: enabled when the App contains it (its key can't be `false`) |
-| A configurable real object, `[ConfigurableRealObject( "Name" )]` | `GenContext` | `"RealObjects:Name"` at the root | no activation: enabled when an App contains it (its key can't be `false`) |
+| A configurable real object: an `IConfigurableRealObject`, `[ConfigurableRealObject( "Name" )]` | `GenContext` | the root key `"Name"` of the AppContext | its most specialized type in the AppContext |
+| A configurable singleton: an `IConfigurableSingletonAutoService`, `[ConfigurableSingleton( "Name" )]` | `AppGenContext` | the root key `"Name"` of the App | its most specialized type in the App |
 
 - **The return contract:** `false` is an error (logged: an invalid value, an unknown key, a `false` key, a type of
-  another kind, a model that is not the type's); `true` with a null model is a type that is not in the scope; `true`
-  with a model is an enabled type.
-- **The presence rule** is the App builder's (`ConfigurableTypePresence` of CK.Engine.Configuration): a singleton and a
-  configurable real object have no activation (`ConfigurableTypePresence.CheckWithoutActivation`: their key can't be `false`). Without configuration,
-  the model has its defaults.
-- **A configurable real object is its own model:** the model is an instance of its most specialized type in the run
-  (the only leaf class of the unified group derived from the decorated one: `GenContext.TryGetRealObjects`, the rules of
-  `ConfigurableRealObjects` of CK.Engine.Configuration), that the `TModel` must accept.
-- **The model** of the other types is found by `ConfigurationOwner.TryGet`: the type itself when it is a configuration model (an
-  `IConfigurationModel`, like the singleton `GlobalizationConfiguration`), otherwise the model parameter of its
-  constructor: a type configured by its own decorated properties can't be read here.
-- **The other configurable types** (the features of the parties, their options) have their own place, with their own
-  layers (the `"Defaults"` of a party): the engine of their model finds their sections from `AppGenContext.Configuration`
-  and reads them with `ConfigurableTypePresence` and `ConfigurationModelReader`.
+  the other kind or that is not a configurable type); `true` with a null model is a type that is not in the scope;
+  `true` with a model is a configured type.
+- **No activation** (the App builder's rule: `ConfigurableTypePresence.CheckWithoutActivation` of
+  CK.Engine.Configuration): a configurable real object or singleton applies when its type is in the scope, its key
+  can't be `false`. Without section and without configuration, the model has its defaults.
+- **The model is the most specialized type:** an instance of the only leaf class of the scope derived from the class
+  that declares the name (the rules of `ConfigurableTypes.TryCollect` of CK.Engine.Configuration, checked once:
+  `AppGenContext.TryGetConfigurableTypes` for an App, `GenContext.TryGetRealObjects` for the real objects of the run,
+  from the unified group). An App may hold a less specialized real object than the AppContext; a singleton is per App.
+- **The other configurable types** (the configurable packages: the features of the parties, their options) have their
+  own place, with their own layers (the `"Defaults"` of a party): the engine of their model finds their sections from
+  `AppGenContext.Configuration` and reads them with `ConfigurableTypePresence` and `ConfigurationModelReader`.
 
 ```csharp
 [ReaDI]
 public void Apply( IActivityMonitor monitor, AppGenContext app )
 {
-    // GlobalizationConfiguration is a singleton that is its own model.
-    var type = app.Group.TypeCache.Get( typeof( GlobalizationConfiguration ) );
-    if( !app.TryReadConfiguration<GlobalizationConfiguration>( monitor, type, out var model ) ) return;
+    // GlobalizationConfiguration is a configurable singleton.
+    if( !app.TryReadConfiguration<GlobalizationConfiguration>( monitor, out var model ) ) return;
     if( model == null ) return; // Not in this App.
     ...
 }
@@ -63,7 +62,7 @@ public void Apply( IActivityMonitor monitor, AppGenContext app )
 ### The build-time reading
 
 An action on the external world at build time (the setup of a database) needs the whole model of a configurable real
-object and its secrets: `GenContext.TryReadBuildConfiguration<TModel>( monitor, configurable, out model )` reads it with
+object and its secrets: `GenContext.TryReadBuildConfiguration<T>( monitor, out model )` reads it with
 the values of the build's environment (never a source of generated code: that is the Compile view). The model is
 validated and its secrets (the handles of its section) are resolved by the reading:
 

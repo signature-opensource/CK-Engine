@@ -20,9 +20,8 @@ public sealed class GenContext
     readonly ImmutableArray<AppGenContext> _apps;
     readonly ImmutableConfigurationSection? _configuration;
     readonly IReadOnlyDictionary<string, string> _developmentSecrets;
-    // The configurable real objects of the run (the unified group), null until computed, empty on error.
-    IReadOnlyList<ConfigurableRealObject>? _realObjects;
-    bool _realObjectsError;
+    // The configurable real objects of the run (the unified group), null until computed.
+    IReadOnlyList<ConfigurableType>? _realObjects;
 
     /// <summary>
     /// Initializes a new root context: one <see cref="AppGenContext"/> per group, with a new code workspace.
@@ -37,7 +36,7 @@ public sealed class GenContext
     /// <param name="developmentSecrets">
     /// The secrets of the development (the "#Dev/Secrets.json" of the solution, see
     /// <c>AppContextConfiguration.TryLoadDevSecrets</c>): the build-time reading of a configurable real object resolves
-    /// the secrets that are not burnt with them (see <see cref="TryReadBuildConfiguration{TModel}"/>). None by default.
+    /// the secrets that are not burnt with them (see <see cref="TryReadBuildConfiguration{T}"/>). None by default.
     /// </param>
     /// <param name="isDeploymentBuild">Whether the run is the build of a deployment (see <see cref="IsDeploymentBuild"/>).</param>
     public GenContext( IReadOnlyList<BinPathTypeGroup> typeGroups,
@@ -71,8 +70,9 @@ public sealed class GenContext
     /// <summary>
     /// Gets the configuration of the AppContext (the root of its "ckonf.json"), null when the run has none.
     /// <para>
-    /// The handlers read the configuration of a configurable real object with <see cref="TryReadConfiguration{TModel}"/>
-    /// and <see cref="TryReadBuildConfiguration{TModel}"/>. The engine of a model whose configurable types have their own
+    /// The handlers read the configuration of a configurable real object with <see cref="TryReadConfiguration{T}"/>
+    /// and <see cref="TryReadBuildConfiguration{T}"/>, the one of a configurable singleton with
+    /// <see cref="AppGenContext.TryReadConfiguration{T}"/>. The engine of a model whose configurable types have their own
     /// place (the features of the parties, their options) finds their sections itself (from
     /// <see cref="AppGenContext.Configuration"/>, with <c>ConfigurableTypePresence</c> and <c>ConfigurationModelReader</c>).
     /// </para>
@@ -86,33 +86,31 @@ public sealed class GenContext
     public bool IsDeploymentBuild { get; }
 
     /// <summary>
-    /// Reads the configuration of a configurable real object (<see cref="ConfigurableRealObjectAttribute"/>, its section
-    /// <c>"RealObjects:Name"</c> at the root of the <see cref="Configuration"/>): the Compile view of its model (only its
-    /// <see cref="ConfigurationLevel.Compile"/> values are read, see <c>ConfigurationModelReader.TryReadCompileView</c>),
-    /// the source of the generated code.
+    /// Reads the configuration of a configurable real object (an <see cref="IConfigurableRealObject"/> named by its
+    /// <see cref="ConfigurableRealObjectAttribute"/>; its section is the root key <c>"Name"</c> of the
+    /// <see cref="Configuration"/>): the Compile view of its model (only its <see cref="ConfigurationLevel.Compile"/>
+    /// values are read, see <c>ConfigurationModelReader.TryReadCompileView</c>), the source of the generated code.
     /// <para>
     /// A configurable real object is its own model: the model is an instance of its most specialized type in the run (the
-    /// only leaf class of the unified group derived from the decorated one, see <c>ConfigurableRealObjects</c>), that
-    /// <typeparamref name="TModel"/> must accept. It has no activation: the model has its defaults without a section, it
-    /// is null when the real object is in no App, its key can't be <c>false</c>.
+    /// only leaf class of the unified group derived from the decorated one, see <see cref="TryGetRealObjects"/>). It has
+    /// no activation: the model has its defaults without a section, it is null when no App holds
+    /// <typeparamref name="T"/>, its key can't be <c>false</c>.
     /// </para>
     /// </summary>
-    /// <typeparam name="TModel">The decorated type (or a base of the most specialized type).</typeparam>
+    /// <typeparam name="T">The configurable real object: the decorated class or one of its specializations.</typeparam>
     /// <param name="monitor">The monitor that receives the errors.</param>
-    /// <param name="configurable">The type that carries the <see cref="ConfigurableRealObjectAttribute"/> (or a specialization).</param>
     /// <param name="model">The Compile view of the model, null when no App holds it or on error.</param>
     /// <returns>True on success (in the run or not), false on error (an invalid value, a <c>false</c> key, not a configurable real object).</returns>
-    public bool TryReadConfiguration<TModel>( IActivityMonitor monitor, ICachedType configurable, out TModel? model ) where TModel : class
+    public bool TryReadConfiguration<T>( IActivityMonitor monitor, out T? model ) where T : class
     {
         Throw.CheckNotNullArgument( monitor );
-        Throw.CheckNotNullArgument( configurable );
-        return TryReadRealObject( monitor, configurable, buildView: false, out model );
+        return TryReadRealObject( monitor, buildView: false, out model );
     }
 
     /// <summary>
     /// Reads the whole model of a configurable real object with the values of the build's environment, for an action on
     /// the external world at build time (the setup of a database): never a source of generated code (that is
-    /// <see cref="TryReadConfiguration{TModel}"/>, the Compile view). The model is validated.
+    /// <see cref="TryReadConfiguration{T}"/>, the Compile view). The model is validated.
     /// <para>
     /// Its secrets (the handles of its section, <c>{ "$SECRET": "Name" }</c>) are resolved by the reading:
     /// <list type="bullet">
@@ -125,70 +123,58 @@ public sealed class GenContext
     /// </list>
     /// </para>
     /// </summary>
-    /// <typeparam name="TModel">The decorated type (or a base of the most specialized type).</typeparam>
+    /// <typeparam name="T">The configurable real object: the decorated class or one of its specializations.</typeparam>
     /// <param name="monitor">The monitor that receives the errors.</param>
-    /// <param name="configurable">The type that carries the <see cref="ConfigurableRealObjectAttribute"/> (or a specialization).</param>
     /// <param name="model">The whole model, null when no App holds it or on error.</param>
     /// <returns>True on success (in the run or not), false on error (an invalid value, a secret that can't be resolved...).</returns>
-    public bool TryReadBuildConfiguration<TModel>( IActivityMonitor monitor, ICachedType configurable, out TModel? model ) where TModel : class
+    public bool TryReadBuildConfiguration<T>( IActivityMonitor monitor, out T? model ) where T : class
     {
         Throw.CheckNotNullArgument( monitor );
-        Throw.CheckNotNullArgument( configurable );
-        return TryReadRealObject( monitor, configurable, buildView: true, out model );
+        return TryReadRealObject( monitor, buildView: true, out model );
     }
 
     /// <summary>
     /// Gets the configurable real objects of the run: the ones of the unified group (it holds the real objects of all the
-    /// Apps), checked by <c>ConfigurableRealObjects.TryCollect</c> (their errors are logged once).
+    /// Apps), checked by <c>ConfigurableTypes.TryCollect</c> (their errors are logged once). The
+    /// <see cref="ConfigurableType.Type"/> of each one is its most specialized type in the AppContext; an App may hold a
+    /// less specialized one (see <see cref="AppGenContext.TryGetConfigurableTypes"/>).
     /// </summary>
     /// <param name="monitor">The monitor that receives the errors.</param>
-    /// <param name="realObjects">The configurable real objects of the run.</param>
+    /// <param name="realObjects">The configurable real objects of the run, ordered by their name.</param>
     /// <returns>True on success, false on error.</returns>
-    public bool TryGetRealObjects( IActivityMonitor monitor, out IReadOnlyList<ConfigurableRealObject> realObjects )
+    public bool TryGetRealObjects( IActivityMonitor monitor, out IReadOnlyList<ConfigurableType> realObjects )
     {
         Throw.CheckNotNullArgument( monitor );
-        if( _realObjects == null )
+        if( !_apps[0].TryGetConfigurableTypes( monitor, out var all ) )
         {
-            _realObjectsError = !ConfigurableRealObjects.TryCollect( monitor, _apps[0].Group.ConfiguredTypes.AllTypes.Select( t => t.Type ), out var r );
-            _realObjects = _realObjectsError ? [] : r;
+            realObjects = [];
+            return false;
         }
-        else if( _realObjectsError )
-        {
-            monitor.Error( "The configurable real objects of the run are invalid (see the previous errors)." );
-        }
-        realObjects = _realObjects;
-        return !_realObjectsError;
+        realObjects = _realObjects ??= all.Where( c => c.Kind == ConfigurableTypeKind.RealObject ).ToArray();
+        return true;
     }
 
-    bool TryReadRealObject<TModel>( IActivityMonitor monitor, ICachedType configurable, bool buildView, out TModel? model ) where TModel : class
+    bool TryReadRealObject<T>( IActivityMonitor monitor, bool buildView, out T? model ) where T : class
     {
         model = null;
-        if( !configurable.Type.IsDefined( typeof( ConfigurableRealObjectAttribute ), inherit: true ) )
+        if( !typeof( IConfigurableRealObject ).IsAssignableFrom( typeof( T ) ) )
         {
-            monitor.Error( $"'{configurable.CSharpName}' is not a configurable real object ([ConfigurableRealObject]): the configuration of the AppContext configures its real objects only (an App reads its singletons)." );
+            monitor.Error( $"'{typeof( T ).ToCSharpName()}' is not a configurable real object (IConfigurableRealObject): the AppContext configures its real objects only (an App reads its configurable singletons)." );
             return false;
         }
-        if( !TryGetRealObject( monitor, configurable, typeof( TModel ), out var r ) ) return false;
+        if( !TryGetRealObjects( monitor, out var all ) ) return false;
+        var r = ConfigurationReading.Find( all, ConfigurableTypeKind.RealObject, typeof( T ) );
         if( r == null ) return true;
-        var key = _configuration?.TryGetSection( r.SectionPath );
-        if( !ConfigurableTypePresence.CheckWithoutActivation( monitor, key, "real object", r.Name ) ) return false;
-        var path = key?.Path ?? (_configuration != null ? $"{_configuration.Path}:{r.SectionPath}" : r.SectionPath);
-        if( !ConfigurationModelDescription.TryGet( r.Type, out var description, out var error ) )
-        {
-            monitor.Error( $"Invalid configuration model of the real object '{r.Name}'. {error}" );
-            return false;
-        }
-        var section = ConfigurableTypePresence.GetSection( key );
-        if( buildView && section != null && !TryResolveSecrets( monitor, r, section, out section ) ) return false;
-        var collector = new UserMessageCollector( new CurrentCultureInfo( new TranslationService(), NormalizedCultureInfo.CodeDefault ) );
-        var o = ConfigurationModelReader.TryRead( description, [section], path, collector, compileView: !buildView );
-        collector.DumpLogs( monitor );
-        model = (TModel?)o;
-        return o != null;
+        Func<ImmutableConfigurationSection, ImmutableConfigurationSection?>? resolve = buildView
+                                                                                        ? section => TryResolveSecrets( monitor, r, section, out var resolved ) ? resolved : null
+                                                                                        : null;
+        if( !ConfigurationReading.TryRead( monitor, r, _configuration, compileView: !buildView, resolve, out var o ) ) return false;
+        model = (T?)o;
+        return true;
     }
 
     // The section of a real object whose handles are replaced by their values (see TryReadBuildConfiguration).
-    bool TryResolveSecrets( IActivityMonitor monitor, ConfigurableRealObject r, ImmutableConfigurationSection section, out ImmutableConfigurationSection? resolved )
+    bool TryResolveSecrets( IActivityMonitor monitor, ConfigurableType r, ImmutableConfigurationSection section, out ImmutableConfigurationSection? resolved )
     {
         resolved = section;
         var values = section.AsEnumerable( makePathsRelative: true ).ToList();
@@ -208,7 +194,8 @@ public sealed class GenContext
                 if( value != null || !handles.Contains( relative ) ) result.Add( new( relative, value ) );
                 continue;
             }
-            var hostPath = $"{r.SectionPath}:{valuePath}";
+            // The section of a real object is a root key of the host: its name.
+            var hostPath = $"{r.Name}:{valuePath}";
             var name = value ?? "";
             // A burnt value: the builder resolved its secret (the development secrets or the folder of the deployment).
             var burnt = _apps.Where( a => !a.IsUnifiedPure )
@@ -246,20 +233,6 @@ public sealed class GenContext
         var m = new MutableConfigurationSection( section.Path );
         m.Add( result );
         resolved = new ImmutableConfigurationSection( m );
-        return true;
-    }
-
-    // Finds the configurable real object of a type (the decorated one or a specialization): null when it is in no App.
-    bool TryGetRealObject( IActivityMonitor monitor, ICachedType configurable, Type modelType, out ConfigurableRealObject? realObject )
-    {
-        realObject = null;
-        if( !TryGetRealObjects( monitor, out var all ) ) return false;
-        realObject = all.FirstOrDefault( r => r.DecoratedType.IsAssignableFrom( configurable.Type ) );
-        if( realObject != null && !modelType.IsAssignableFrom( realObject.Type ) )
-        {
-            monitor.Error( $"The real object '{realObject.Name}' is configured by its most specialized type '{realObject.Type.ToCSharpName()}' that is not a '{modelType.ToCSharpName()}'." );
-            return false;
-        }
         return true;
     }
 }

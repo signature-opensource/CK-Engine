@@ -60,11 +60,13 @@ them, which checks them (`ResPackageClosure` receives this decision as a predica
 ### Configurable types
 
 The types drive: a set is given by types. `BinPathTypeGroup.ConfigurableTypes` are the configurable types of the group
-(`ICachedType.TryGetConfigurableType`, see the `IConfigurableTypeAttribute` of CK.ResourceSpace.Abstractions): their
-configuration name is the key of their section, an alias of the type in the configuration only, that never brings the
-type in a set. An invalid declaration is an error of the group (logged once by the type cache). The uniqueness of a name
-is checked in its scope (a party, a client, the section of an owner...) by the engine of the model that defines the
-scopes. This list is what a configuration tool can offer to choose from.
+(`ICachedType.TryGetConfigurableType`, see the `IConfigurableTypeAttribute` of CK.Abstractions: a configurable
+package, a configurable real object or a configurable singleton): their configuration name is the key of their section,
+an alias of the type in the configuration only, that never brings the type in a set. An invalid declaration is an error
+of the group (logged once by the type cache). The uniqueness of the name of a configurable package is checked in its
+scope (a party, a client, the section of an owner...) by the engine of the model that defines the scopes; the names of
+the configurable real objects and singletons are unique in the set (`ConfigurableTypes.TryCollect` of
+CK.Engine.Configuration). This list is what a configuration tool can offer to choose from.
 
 ## Exclusion
 

@@ -99,12 +99,15 @@ public sealed partial class BinPathTypeGroup
 
     /// <summary>
     /// Gets the configurable types of the group (see <see cref="ICachedType.TryGetConfigurableType"/>), ordered by their
-    /// C# name. Empty for the unified group.
+    /// C# name: the types that declare a configurable package (a feature, an option: an
+    /// <see cref="IConfigurablePackageAttribute"/>), a configurable real object or a configurable singleton. Empty for
+    /// the unified group.
     /// <para>
     /// The configuration name of a configurable type is the key of its section: it is an alias of the type in the
-    /// configuration only, it never brings the type in a set (the types drive). The uniqueness of a name is checked in
-    /// its scope (a party, a client, the section of an owner...) by the engine of the model that defines the scopes.
-    /// This is what a configuration tool can offer to choose from.
+    /// configuration only, it never brings the type in a set (the types drive). The uniqueness of the name of a
+    /// configurable package is checked in its scope (a party, a client, the section of an owner...) by the engine of
+    /// the model that defines the scopes; the names of the configurable real objects and singletons are unique in the
+    /// set (<c>ConfigurableTypes.TryCollect</c>). This is what a configuration tool can offer to choose from.
     /// </para>
     /// </summary>
     public IReadOnlyList<ICachedType> ConfigurableTypes => _configurableTypes;
