@@ -31,22 +31,19 @@ of CK.ConfigurationModel; the build burns them too, so that the run's signature 
 |---|---|---|---|
 | A singleton, `[ConfigurationSection( "Name" )]` | `AppGenContext` | `"Singletons:Name"` | no activation: enabled when the App contains it (its key can't be `false`) |
 | A configurable real object, `[ConfigurableRealObject( "Name" )]` | `GenContext` | `"RealObjects:Name"` at the root | no activation: enabled when an App contains it (its key can't be `false`) |
-| An AppContext aspect, `[AppContextAspect( "Name", activation )]` | `GenContext` | `"Aspects:Name"` at the root | the presence rule, when an App contains it |
 
 - **The return contract:** `false` is an error (logged: an invalid value, an unknown key, a `false` key of a Required
   type, a type of another kind, a model that is not the type's); `true` with a null model is a disabled type (not in
   the scope, or its key says so); `true` with a model is an enabled type.
-- **The presence rule** is the App builder's (`ConfigurableTypePresence` of CK.Engine.Configuration): an Optional type
-  is enabled by its key (`true` or a section), a ByDefault or Required one unless its key is `false` (an error for a
-  Required one). Without configuration, it applies to an empty one: the model has its defaults (null for an Optional
-  aspect).
+- **The presence rule** is the App builder's (`ConfigurableTypePresence` of CK.Engine.Configuration): a singleton and a
+  configurable real object have no activation (as a Required type, their key can't be `false`). Without configuration,
+  the model has its defaults.
 - **A configurable real object is its own model:** the model is an instance of its most specialized type in the run
   (the only leaf class of the unified group derived from the decorated one: `GenContext.TryGetRealObjects`, the rules of
   `ConfigurableRealObjects` of CK.Engine.Configuration), that the `TModel` must accept.
 - **The model** of the other types is found by `ConfigurationOwner.TryGet`: the type itself when it is a configuration model (an
   `IConfigurationModel`, like the singleton `GlobalizationConfiguration`), otherwise the model parameter of its
-  constructor: a type configured by its own decorated properties can't be read here. The options of
-  an aspect are reserved keys of its section.
+  constructor: a type configured by its own decorated properties can't be read here.
 - **The other configurable types** (the features of the parties, their options) have their own place, with their own
   layers (the `"Defaults"` of a party): the engine of their model finds their sections from `AppGenContext.Configuration`
   and reads them with `ConfigurableTypePresence` and `ConfigurationModelReader`.
@@ -62,6 +59,22 @@ public void Apply( IActivityMonitor monitor, AppGenContext app )
     ...
 }
 ```
+
+### The build-time reading
+
+An action on the external world at build time (the setup of a database) needs the whole model of a configurable real
+object and its secrets: `GenContext.TryReadBuildConfiguration<TModel>( monitor, configurable, out model )` reads it with
+the values of the build's environment (never a source of generated code: that is the Compile view). The model is
+validated and its secrets (the handles of its section) are resolved by the reading:
+
+- a burnt value (a `[Compile]` secret, or a value locked to Compile by a `"$LOCK"`) is the one that the builder burnt
+  (the `CompiledValues` of the Apps, already resolved: in a development build and in the build of a deployment);
+- a secret that is not burnt comes from the development secrets (`#Dev/Secrets.json`) in a development build, and is an
+  error in the build of a deployment (`GenContext.IsDeploymentBuild`): its value belongs to the deployed host. A missing
+  optional secret (`"$SECRET?"`) leaves its value absent.
+
+The engine receives the development secrets and whether the build is a deployment build from the App builder
+(`CKEngine.RunAsync`); without them (a test), there is no secret and the build is a development one.
 
 ## EngineCoreHandler
 

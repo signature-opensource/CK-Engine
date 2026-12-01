@@ -7,7 +7,7 @@ using System.Linq;
 
 namespace CK.Setup;
 
-// What GenContext and AppGenContext share to read the configuration of a configurable type: the presence rule
+// What AppGenContext uses to read the configuration of a configurable type: the presence rule
 // (ConfigurableTypePresence), then the Compile view of its model.
 static class ConfigurationReading
 {
@@ -24,22 +24,6 @@ static class ConfigurationReading
                 var m = new MutableConfigurationSection( "ckonf" );
                 m.Add( configuration.AsEnumerable( makePathsRelative: true ) );
                 return new ImmutableConfigurationSection( m );
-        }
-    }
-
-    // The names of the options of the owner in a type set: keys of its section that are not its model's.
-    public static IEnumerable<string> GetOptionNames( IActivityMonitor monitor, IEnumerable<ICachedType> types, Type owner )
-    {
-        foreach( var t in types )
-        {
-            if( t.Type.GetInterfaces().Any( i => i.IsGenericType
-                                                 && i.GetGenericTypeDefinition() == typeof( IConfigurableOption<> )
-                                                 && i.GetGenericArguments()[0].IsAssignableFrom( owner ) )
-                && t.TryGetConfigurableType( monitor, out var option )
-                && option != null )
-            {
-                yield return option.Name;
-            }
         }
     }
 

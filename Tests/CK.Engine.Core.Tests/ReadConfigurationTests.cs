@@ -35,18 +35,6 @@ public class ReadConfigurationTests
         public TestModel Configuration { get; }
     }
 
-    [AppContextAspect( "TestContextAspect", TypeActivation.Required )]
-    public sealed class TestContextAspect : IAppContextAspect
-    {
-        public TestContextAspect( TestModel configuration ) { }
-    }
-
-    [AppContextAspect( "NotInTheSet", TypeActivation.Required )]
-    public sealed class NotInTheSet : IAppContextAspect
-    {
-        public NotInTheSet( TestModel configuration ) { }
-    }
-
     // A singleton that is its own model.
     [ConfigurationSection( "Self" )]
     public sealed class SelfModel : IConfigurationModel
@@ -67,6 +55,14 @@ public class ReadConfigurationTests
 
         // Not a Compile value: never read by the Compile view.
         public string? Other { get; init; }
+
+        [ConfigurationSecret]
+        public ConfigurationSecretValue? Secret { get; init; }
+
+        public virtual void Validate( IConfigurationValidationContext context )
+        {
+            if( Other == "Invalid" ) context.Error( $"'{context.Path}:Other' is invalid." );
+        }
     }
 
     public class SpecializedServer : TestServer
@@ -175,34 +171,10 @@ public class ReadConfigurationTests
     [Test]
     public void a_type_that_is_not_in_the_App_is_disabled()
     {
-        var gen = CreateGenContext( Ckonf( """{ "App": { "Singletons": { "Test": { "Name": "Configured" } } } }""" ), typeof( TestContextAspect ) );
+        var gen = CreateGenContext( Ckonf( """{ "App": { "Singletons": { "Test": { "Name": "Configured" } } } }""" ), typeof( TestServer ) );
         var app = gen.Apps[0];
         app.TryReadConfiguration<TestModel>( TestHelper.Monitor, app.Group.TypeCache.Get( typeof( TestSingleton ) ), out var model ).ShouldBeTrue();
         model.ShouldBeNull();
-    }
-
-    [Test]
-    public void an_AppContext_aspect_is_read_by_the_GenContext()
-    {
-        var gen = CreateGenContext( Ckonf( """{ "Aspects": { "TestContextAspect": { "Count": 42 } }, "App": {} }""" ), typeof( TestContextAspect ) );
-        var type = gen.Apps[0].Group.TypeCache.Get( typeof( TestContextAspect ) );
-        gen.TryReadConfiguration<TestModel>( TestHelper.Monitor, type, out var model ).ShouldBeTrue();
-        model.ShouldNotBeNull().Count.ShouldBe( 42 );
-        // Not in any App: disabled.
-        gen.TryReadConfiguration<TestModel>( TestHelper.Monitor, gen.Apps[0].Group.TypeCache.Get( typeof( NotInTheSet ) ), out var notInTheSet ).ShouldBeTrue();
-        notInTheSet.ShouldBeNull();
-        using( TestHelper.Monitor.CollectTexts( out var texts ) )
-        {
-            // An App reads its own configurable types.
-            gen.Apps[0].TryReadConfiguration<TestModel>( TestHelper.Monitor, type, out _ ).ShouldBeFalse();
-            texts.ShouldContain( t => t.Contains( "is not a section of the App" ) );
-        }
-        var required = CreateGenContext( Ckonf( """{ "Aspects": { "TestContextAspect": false }, "App": {} }""" ), typeof( TestContextAspect ) );
-        using( TestHelper.Monitor.CollectTexts( out var texts ) )
-        {
-            required.TryReadConfiguration<TestModel>( TestHelper.Monitor, required.Apps[0].Group.TypeCache.Get( typeof( TestContextAspect ) ), out _ ).ShouldBeFalse();
-            texts.ShouldContain( "The AppContext aspect 'TestContextAspect' is required: it can't be false." );
-        }
     }
 
     [Test]
@@ -300,5 +272,69 @@ public class ReadConfigurationTests
         var without = CreateGenContext( Ckonf( """{ "RealObjects": { "Server": { "Name": "Configured" } }, "App": {} }""" ), typeof( TestSingleton ) );
         without.TryReadConfiguration<TestServer>( TestHelper.Monitor, without.Apps[0].Group.TypeCache.Get( typeof( TestServer ) ), out var model ).ShouldBeTrue();
         model.ShouldBeNull();
+    }
+
+    static GenContext CreateBuildContext( string json, IReadOnlyDictionary<string, string>? secrets, bool isDeploymentBuild, (string Path, string? Value)? burnt = null )
+    {
+        var engine = new EngineConfiguration();
+        engine.FirstBinPath.Types.Add( typeof( TestServer ) );
+        if( burnt is { } b ) engine.FirstBinPath.CompiledValues[b.Path] = b.Value;
+        var groups = BinPathTypeGroup.Run( TestHelper.Monitor, engine ).ShouldNotBeNull();
+        groups.Success.ShouldBeTrue();
+        return new GenContext( groups.Groups, Ckonf( json ), secrets, isDeploymentBuild );
+    }
+
+    [Test]
+    public void the_build_reading_reads_the_whole_model_and_resolves_its_secrets()
+    {
+        const string json = """{ "RealObjects": { "Server": { "Name": "Configured", "Other": "Read", "Secret": { "$SECRET": "Server:Key" } } }, "App": {} }""";
+        var gen = CreateBuildContext( json, new Dictionary<string, string> { { "server:key", "dev-value" } }, false );
+        var type = gen.Apps[0].Group.TypeCache.Get( typeof( TestServer ) );
+        gen.TryReadBuildConfiguration<TestServer>( TestHelper.Monitor, type, out var model ).ShouldBeTrue();
+        model.ShouldNotBeNull().Name.ShouldBe( "Configured" );
+        model.Other.ShouldBe( "Read" );
+        model.Secret.ShouldNotBeNull().Value.ShouldBe( "dev-value" );
+        // The Compile view is the source of the generated code: the secret is not read.
+        gen.TryReadConfiguration<TestServer>( TestHelper.Monitor, type, out var compileView ).ShouldBeTrue();
+        compileView.ShouldNotBeNull().Secret.ShouldBeNull();
+        compileView.Other.ShouldBeNull();
+    }
+
+    [Test]
+    public void a_burnt_secret_is_read_from_the_compiled_values_also_in_a_deployment_build()
+    {
+        const string json = """{ "RealObjects": { "Server": { "Secret": { "$SECRET": "Server:Key" } } }, "App": {} }""";
+        var gen = CreateBuildContext( json, null, isDeploymentBuild: true, burnt: ("RealObjects:Server:Secret", "burnt-value") );
+        gen.IsDeploymentBuild.ShouldBeTrue();
+        gen.TryReadBuildConfiguration<TestServer>( TestHelper.Monitor, gen.Apps[0].Group.TypeCache.Get( typeof( TestServer ) ), out var model ).ShouldBeTrue();
+        model.ShouldNotBeNull().Secret.ShouldNotBeNull().Value.ShouldBe( "burnt-value" );
+    }
+
+    [TestCase( true, "the build of a deployment never reads a secret" )]
+    [TestCase( false, "its value is missing from \"#Dev/" )]
+    public void a_secret_that_is_not_burnt_is_a_development_secret( bool isDeploymentBuild, string expected )
+    {
+        const string json = """{ "RealObjects": { "Server": { "Secret": { "$SECRET": "Server:Key" } } }, "App": {} }""";
+        var gen = CreateBuildContext( json, new Dictionary<string, string> { { "Other", "x" } }, isDeploymentBuild );
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            gen.TryReadBuildConfiguration<TestServer>( TestHelper.Monitor, gen.Apps[0].Group.TypeCache.Get( typeof( TestServer ) ), out var model ).ShouldBeFalse();
+            model.ShouldBeNull();
+            texts.ShouldContain( t => t.Contains( "\"ckonf:RealObjects:Server:Secret\" is the secret 'Server:Key' that the build needs" ) && t.Contains( expected ) );
+        }
+    }
+
+    [Test]
+    public void the_build_reading_validates_the_model_and_an_optional_secret_may_be_missing()
+    {
+        var gen = CreateBuildContext( """{ "RealObjects": { "Server": { "Other": "Invalid" } }, "App": {} }""", null, false );
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            gen.TryReadBuildConfiguration<TestServer>( TestHelper.Monitor, gen.Apps[0].Group.TypeCache.Get( typeof( TestServer ) ), out _ ).ShouldBeFalse();
+            texts.ShouldContain( t => t.Contains( "'ckonf:RealObjects:Server:Other' is invalid." ) );
+        }
+        var optional = CreateBuildContext( """{ "RealObjects": { "Server": { "Secret": { "$SECRET?": "Server:Key" } } }, "App": {} }""", null, false );
+        optional.TryReadBuildConfiguration<TestServer>( TestHelper.Monitor, optional.Apps[0].Group.TypeCache.Get( typeof( TestServer ) ), out var model ).ShouldBeTrue();
+        model.ShouldNotBeNull().Secret.ShouldBeNull();
     }
 }
