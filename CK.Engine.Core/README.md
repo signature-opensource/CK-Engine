@@ -93,7 +93,9 @@ public void Burn( IActivityMonitor monitor, AppGenContext app, CompiledConfigura
   `ICKomposableMap.ConfigureHost( builder )`, that the host runs once its services are registered. An action that takes
   it adds a call (`HostConfigurationBuilder.AddCall( monitor, type, methodName )`): a `public static void M(
   IHostApplicationBuilder builder )` of a public type, checked when it is added; the generated code calls them in their
-  order, each once. CK.AppIdentity initializes the identity of the application this way.
+  order, each once. CK.AppIdentity initializes the identity of the application this way. The action can also set the
+  `ICKomposableMap.EnvironmentName` of the App (`HostConfigurationBuilder.SetEnvironmentName( monitor, name )`, once:
+  another environment is an error): CK.AppIdentity sets the environment of the party of a deployment build.
 
 ```csharp
 [ReaDI]
