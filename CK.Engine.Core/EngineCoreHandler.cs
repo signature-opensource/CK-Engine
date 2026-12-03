@@ -6,7 +6,7 @@ using System.Collections.Immutable;
 namespace CK.Setup;
 
 /// <summary>
-/// The core actions of the engine: it opens the Apps and creates their burnt values. This is a handler of the host
+/// The core actions of the engine: it opens the Apps and creates their burnt values and their host configuration. This is a handler of the host
 /// (the engine gives it to the ReaDI run).
 /// </summary>
 [ReaDI]
@@ -34,4 +34,13 @@ public sealed class EngineCoreHandler
         var configuration = app.Group.Configurations[0];
         return new CompiledConfigurationBuilder( configuration.CompiledValues, configuration.CompiledLocks );
     }
+
+    /// <summary>
+    /// The calls of the generated host configuration of an App (<see cref="ICKomposableMap.ConfigureHost"/>): completed by
+    /// the handlers that take it, closed by the map generator.
+    /// </summary>
+    /// <param name="app">The App.</param>
+    /// <returns>The host configuration of the App.</returns>
+    [ReaDI]
+    public HostConfigurationBuilder CreateHostConfiguration( AppGenContext app ) => new HostConfigurationBuilder();
 }

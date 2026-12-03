@@ -88,3 +88,15 @@ The engine receives the development secrets and whether the build is a deploymen
 [ReaDI]
 public void Burn( IActivityMonitor monitor, AppGenContext app, CompiledConfigurationBuilder compiled )
 ```
+
+- `EngineCoreHandler.CreateHostConfiguration` returns the `HostConfigurationBuilder` of an App: the calls of its generated
+  `ICKomposableMap.ConfigureHost( builder )`, that the host runs once its services are registered. An action that takes
+  it adds a call (`HostConfigurationBuilder.AddCall( monitor, type, methodName )`): a `public static void M(
+  IHostApplicationBuilder builder )` of a public type, checked when it is added; the generated code calls them in their
+  order, each once. CK.AppIdentity initializes the identity of the application this way.
+
+```csharp
+[ReaDI]
+public void ConfigureHost( IActivityMonitor monitor, AppGenContext app, HostConfigurationBuilder host )
+    => host.AddCall( monitor, typeof( AppIdentityHost ), nameof( AppIdentityHost.InitializeCoreIdentity ) );
+```
