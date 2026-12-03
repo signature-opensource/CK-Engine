@@ -3,8 +3,8 @@
     <TargetFramework>net10.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="CK.TypeCache" Version="36.0.2-0.uc.4.ci.125" />
+    <PackageReference Include="CK.TypeCache" Version="36.0.2-0.uc.4.ci.128" />
     <!-- A ResSpaceData gives the order of the calls of the actions that take it. -->
-    <PackageReference Include="CK.ResourceSpace" Version="36.0.2-0.uc.4.ci.125" />
+    <PackageReference Include="CK.ResourceSpace" Version="36.0.2-0.uc.4.ci.128" />
   </ItemGroup>
 </Project>
