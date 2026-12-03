@@ -25,7 +25,7 @@ purely unified App has none.
 
 A handler reads the configuration of a configurable real object or of a configurable singleton with
 `TryReadConfiguration<T>( monitor, out model )`: the **Compile view** of its model (only its `[Compile]` values are
-read: `ConfigurationModelReader.TryReadCompileView` of CK.ConfigurationModel; the build burns them too, so that the
+read: `ConfigurationModelReader.TryReadCompileView` of CK.ConfigurationReader; the build burns them too, so that the
 run's signature sees a change). The two kinds are dependency-free configuration objects that are their own model: `T`
 is the class that declares the name, or one of its specializations.
 
