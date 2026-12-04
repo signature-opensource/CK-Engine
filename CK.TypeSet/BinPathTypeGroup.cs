@@ -232,6 +232,19 @@ public sealed partial class BinPathTypeGroup
             // Applying Types and ExcludedTypes configurations to the types provided by the assemblies.
             Throw.DebugAssert( "Configuration normalization did the job.", c.Types.Any( tc => c.ExcludedTypes.FindExcluder( tc.Type ) != null ) is false );
 
+            // The packages: the written ones are the roots (none: the playground), an excluded one cuts the closure.
+            PackageSelection<CachedAssembly>? packages = null;
+            if( c.Packages.Count > 0 || c.ExcludedPackages.Count > 0 )
+            {
+                foreach( var p in c.Packages.Order( StringComparer.OrdinalIgnoreCase ) ) hasher.Append( "+*, " ).Append( p );
+                foreach( var p in c.ExcludedPackages.Order( StringComparer.OrdinalIgnoreCase ) ) hasher.Append( "-*, " ).Append( p );
+                packages = PackageSelection.Compute( assemblyGroup.HeadAssemblies, c.Packages, c.ExcludedPackages );
+                success &= packages.LogProblems( monitor, c.Name );
+                foreach( var cT in types.AllTypes.Where( t => !packages.Keeps( t.Assembly ) ).ToList() )
+                {
+                    types.Remove( cT );
+                }
+            }
             // An excluded type excludes everything that is it (see TypeExclusion). For the hash, always consider the
             // configured type even if it is not used (must unfortunately order the set).
             foreach( var name in c.ExcludedTypes.Select( t => t.ToCSharpName() ).Order( StringComparer.Ordinal ) )
@@ -240,9 +253,20 @@ public sealed partial class BinPathTypeGroup
             }
             if( c.ExcludedTypes.Count > 0 )
             {
+                var matched = new HashSet<Type>();
                 foreach( var cT in types.AllTypes.Where( t => c.ExcludedTypes.FindExcluder( t.Type ) != null ).ToList() )
                 {
+                    matched.Add( c.ExcludedTypes.FindExcluder( cT.Type )! );
                     types.Remove( cT );
+                }
+                // An exclusion of the BinPath that excludes nothing is useless (the global ones are not the BinPath's).
+                var unmatched = c.ExcludedTypes.Where( t => !matched.Contains( t ) && c.Owner?.GlobalExcludedTypes.Contains( t ) is not true )
+                                               .Select( t => t.ToCSharpName() )
+                                               .Order( StringComparer.Ordinal )
+                                               .ToList();
+                if( unmatched.Count > 0 )
+                {
+                    monitor.Warn( $"BinPath '{c.Name}' excludes {unmatched.Count} type(s) that exclude no type of it: '{unmatched.Concatenate( "', '" )}'. Remove them." );
                 }
             }
             var includedByConfiguration = c.Types.Select( tc => (Type: assemblyResult.TypeCache.Get( tc.Type ), tc.Kind) )
@@ -301,6 +325,11 @@ public sealed partial class BinPathTypeGroup
                         monitor.Error( $"Type '{also}' is excluded from BinPath '{c.Name}' (by '{excluder:N}') but [AlsoRegisterType<{also.Name}>] on '{source}' requires it." );
                         success = false;
                     }
+                    else if( packages != null && packages.Cut.Contains( also.Assembly ) )
+                    {
+                        monitor.Error( $"Type '{also}' is excluded from BinPath '{c.Name}' (its package '{also.Assembly.Name}' is cut by the excluded packages) but [AlsoRegisterType<{also.Name}>] on '{source}' requires it." );
+                        success = false;
+                    }
                     else
                     {
                         types.Add( also );
@@ -313,7 +342,11 @@ public sealed partial class BinPathTypeGroup
                                   types.AllTypes.ToList(),
                                   types.AllTypes.Contains,
                                   t => types.Add( t ),
-                                  t => c.ExcludedTypes.FindExcluder( t.Type ) is Type excluder ? $"excluded from BinPath '{c.Name}' by '{excluder:N}'" : null,
+                                  t => c.ExcludedTypes.FindExcluder( t.Type ) is Type excluder
+                                        ? $"excluded from BinPath '{c.Name}' by '{excluder:N}'"
+                                        : packages != null && packages.Cut.Contains( t.Assembly )
+                                            ? $"its package '{t.Assembly.Name}' is cut from BinPath '{c.Name}' by the excluded packages"
+                                            : null,
                                   $"BinPath '{c.Name}'" );
             // The configurable types of the group: their invalid declarations are logged once (by the type cache).
             var configurableTypes = ImmutableArray.CreateBuilder<ICachedType>();
