@@ -327,6 +327,26 @@ public class ReadConfigurationTests
     }
 
     [Test]
+    public void the_development_build_uses_the_development_default_of_a_missing_secret()
+    {
+        const string json = """{ "Server": { "Secret": { "$SECRET": "Server:Key", "$DEV_DEFAULT": "default-value" } }, "App": {} }""";
+        var gen = CreateBuildContext( json, null, false );
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            gen.TryReadBuildConfiguration<TestServer>( TestHelper.Monitor, out var model ).ShouldBeTrue();
+            model.ShouldNotBeNull().Secret.ShouldNotBeNull().Value.ShouldBe( "default-value" );
+            texts.ShouldContain( t => t.Contains( "is missing from \"#Dev/Secrets.json\", its development default is used." ) );
+        }
+        // A development secret wins.
+        gen = CreateBuildContext( json, new Dictionary<string, string> { { "Server:Key", "dev-value" } }, false );
+        gen.TryReadBuildConfiguration<TestServer>( TestHelper.Monitor, out var given ).ShouldBeTrue();
+        given.ShouldNotBeNull().Secret.ShouldNotBeNull().Value.ShouldBe( "dev-value" );
+        // A deployment build never uses it.
+        gen = CreateBuildContext( json, null, isDeploymentBuild: true );
+        gen.TryReadBuildConfiguration<TestServer>( TestHelper.Monitor, out _ ).ShouldBeFalse();
+    }
+
+    [Test]
     public void the_build_reading_validates_the_model_and_an_optional_secret_may_be_missing()
     {
         var gen = CreateBuildContext( """{ "Server": { "Other": "Invalid" }, "App": {} }""", null, false );
