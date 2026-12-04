@@ -119,7 +119,7 @@ public class PackageSelectionTests
         // A [RemoveModel] of the root removes Zone from its closure: walking through UserManagement doesn't bring it back.
         var actor = new P( "CK.DB.Actor" );
         var zone = new P( "CK.DB.Zone", actor );
-        var user = new P( "CK.DB.UserManagement", zone );
+        var user = new P( "CK.DB.UserManagement", zone, actor );
         var app = new P( "App", user );
         app.Closure.Remove( zone );
         var s = Select( [app], ["App"], [] );
