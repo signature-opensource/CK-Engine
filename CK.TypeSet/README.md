@@ -14,11 +14,14 @@ error), runs the `AssemblyCache`, then builds the groups. Its `BinPathTypeGroup.
 
 For each BinPath, the types of its assemblies are completed by its configuration, in this order:
 
-1. its `BinPathConfiguration.ExcludedTypes` are removed, with everything that is one of them (see [Exclusion](#exclusion));
-2. its `BinPathConfiguration.Types` are added (with their configured kind);
-3. the `Types` of its named type sets are added: the inclusion in a set is an inclusion in the BinPath;
-4. the `[AlsoRegisterType]` closure of the selection is added: it cannot bring back an excluded type (an error);
-5. then the `[OptionalAlsoRegisterType]` of the selection, each one with its own closure: an excluded one (or one whose
+1. its packages select the assemblies whose types are in (see [Packages](#packages));
+2. its `BinPathConfiguration.ExcludedTypes` are removed, with everything that is one of them (see [Exclusion](#exclusion));
+   an excluded type that excludes nothing is a warning;
+3. its `BinPathConfiguration.Types` are added (with their configured kind);
+4. the `Types` of its named type sets are added: the inclusion in a set is an inclusion in the BinPath;
+5. the `[AlsoRegisterType]` closure of the selection is added: it cannot bring back an excluded type, nor a type of a
+   cut package (an error);
+6. then the `[OptionalAlsoRegisterType]` of the selection, each one with its own closure: an excluded one (or one whose
    `[AlsoRegisterType]` are excluded) is simply not added (logged).
 
 The BinPaths that share the same assemblies and the same type configuration form one group: `BinPathTypeGroup.Configurations`
@@ -27,10 +30,28 @@ lists them, `BinPathTypeGroup.ConfiguredTypes` holds their types and `BinPathTyp
 When there are several groups, the IRealObject and the IPoco of all of them must be handled by one group: the group that
 covers them all comes first, or a "(Unified)" group (`BinPathTypeGroup.IsUnifiedPure`) is created for them.
 
+## Packages
+
+A package is the set of the types of a Model assembly, as the type cache computes them; its closure is the Models that
+it references (`CachedAssembly.Models`, the `[RemoveModel]` applied). A BinPath writes packages as `"*, Assembly"` in its
+types (`BinPathConfiguration.Packages`, the roots) and in its excluded types (`BinPathConfiguration.ExcludedPackages`).
+`PackageSelection.Compute` (from the head assemblies of the BinPath) gives its `PackageSelection<T>`:
+
+- **The roots** are the written packages; without one, the head assemblies: every Model of the BinPath is in.
+- **The kept packages** (`Kept`) are the ones that a root reaches without crossing an excluded package: an excluded
+  package cuts the closure, its types leave with the packages that only it brings (`Cut`); a package that a kept one
+  also brings stays.
+- **The problems** (`PackageSelection<T>.LogProblems`): a written package that is not a Model of the BinPath is an error
+  (its PackageReference is missing); an exclusion that matches nothing is a warning; with written roots, the Models of
+  the BinPath that no root reaches are out of the set, a warning (`Unreached`: a reference that no package selects).
+
+A type whose assembly is not a Model of the BinPath (added by an `[AddType]` of a package) is kept. `PackageSelection<T>`
+works on any graph of packages (`T`).
+
 ## Named type sets
 
-`BinPathTypeGroup.TypeSets` are the sets declared by `BinPathConfiguration.TypeSets` (a `TypeSetConfiguration`: a local
-party, a client of a party), by their name (case insensitive). A set is computed inside its parent (its `Parent` set,
+`BinPathTypeGroup.TypeSets` are the sets declared by `BinPathConfiguration.TypeSets` (a `TypeSetConfiguration`: a client of
+a party), by their name (case insensitive). A set is computed inside its parent (its `Parent` set,
 or the group), parents first:
 
 - **Its packages** (the concrete `IResourceGroup`) are the closure of its roots among the packages of its parent minus
@@ -38,10 +59,10 @@ or the group), parents first:
   [CK.ResourceSpace](https://github.com/signature-opensource/CK-ResourceSpace/blob/stable/CK.ResourceSpace/README.md):
   the required relations, forward only; a reference to a type that is not an `IResourceGroup` is ignored).
 - **Its roots** are the packages of its `Types`, plus the roots of the sets below it (they propagate upward: a package
-  that a client roots is in its party).
+  that a set roots is in its parent).
 - **A set that nothing restricts** (no own roots) keeps the whole playground: all the packages of its parent, the
-  optional ones too. The App's set (the group) is the playground: the union of the types of the assemblies reached from
-  the heads; the sets restrict it, the engines run on it. The optionality of a package (`ICachedType.IsOptional`, the
+  optional ones too. The App's set (the group) is the types of its packages (see [Packages](#packages): every Model
+  reached from the heads when it writes none); the sets restrict it, the engines run on it. The optionality of a package (`ICachedType.IsOptional`, the
   `IOptionalResourceGroupAttribute`) doesn't select the members of a set: the engines that process a set apply it (the
   ResourceSpace keeps an optional package only when something requires it), so that an assembly can offer more than what
   an application eventually uses while keeping the unused code out.
