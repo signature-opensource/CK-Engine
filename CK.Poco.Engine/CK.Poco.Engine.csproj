@@ -4,11 +4,11 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- The family discovery reads the IPoco interfaces from the type cache. -->
-    <PackageReference Include="CK.TypeCache" Version="36.0.2-0.uc.5" />
+    <PackageReference Include="CK.TypeCache" Version="36.0.2-0.uc.4.ci.137" />
     <!-- The default values of the fields are C# source code. -->
-    <PackageReference Include="CK.CodeGen" Version="18.0.0-0.uc.3" />
+    <PackageReference Include="CK.CodeGen" Version="18.0.0-0.uc.2.ci.4" />
     <!-- The basic types of the type system include the culture and the message types. -->
-    <PackageReference Include="CK.Globalization" Version="8.0.0-0.uc.5" />
+    <PackageReference Include="CK.Globalization" Version="8.0.0-0.uc.4.ci.4" />
   </ItemGroup>
   <ItemGroup>
     <!-- The handlers: the type system is a product of the App (CK.Engine.ReaDI comes with it). -->
