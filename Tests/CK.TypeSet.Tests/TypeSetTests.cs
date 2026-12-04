@@ -233,4 +233,21 @@ public class TypeSetTests
             texts.ShouldContain( t => t.Contains( "The parent '$Nobody' of TypeSet 'Orphan'" ) );
         }
     }
+
+    public class SomeObject : IRealObject { }
+
+    public class NotInTheBinPath : IRealObject { }
+
+    [Test]
+    public void an_excluded_type_that_excludes_nothing_is_a_warning()
+    {
+        var configuration = new EngineConfiguration();
+        configuration.FirstBinPath.Types.Add( typeof( SomeObject ) );
+        configuration.FirstBinPath.ExcludedTypes.Add( typeof( NotInTheBinPath ) );
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            BinPathTypeGroup.Run( TestHelper.Monitor, configuration ).ShouldNotBeNull().Success.ShouldBeTrue();
+            texts.ShouldContain( t => t.Contains( "excludes 1 type(s) that exclude no type of it" ) && t.Contains( "NotInTheBinPath" ) );
+        }
+    }
 }

@@ -32,21 +32,11 @@ covers them all comes first, or a "(Unified)" group (`BinPathTypeGroup.IsUnified
 
 ## Packages
 
-A package is the set of the types of a Model assembly, as the type cache computes them; its closure is the Models that
-it references (`CachedAssembly.Models`, the `[RemoveModel]` applied). A BinPath writes packages as `"*, Assembly"` in its
-types (`BinPathConfiguration.Packages`, the roots) and in its excluded types (`BinPathConfiguration.ExcludedPackages`).
-`PackageSelection.Compute` (from the head assemblies of the BinPath) gives its `PackageSelection<T>`:
-
-- **The roots** are the written packages; without one, the head assemblies: every Model of the BinPath is in.
-- **The kept packages** (`Kept`) are the ones that a root reaches without crossing an excluded package: an excluded
-  package cuts the closure, its types leave with the packages that only it brings (`Cut`); a package that a kept one
-  also brings stays.
-- **The problems** (`PackageSelection<T>.LogProblems`): a written package that is not a Model of the BinPath is an error
-  (its PackageReference is missing); an exclusion that matches nothing is a warning; with written roots, the Models of
-  the BinPath that no root reaches are out of the set, a warning (`Unreached`: a reference that no package selects).
-
-A type whose assembly is not a Model of the BinPath (added by an `[AddType]` of a package) is kept. `PackageSelection<T>`
-works on any graph of packages (`T`).
+A package is the set of the types of a Model assembly; a BinPath writes packages as `"*, Assembly"` in its types (the
+roots) and in its excluded types (a cut of the closure). `BinPathTypeGroup.Run` computes them with `PackageSelection` of
+[CK.TypeCache](https://github.com/signature-opensource/CK-ResourceSpace/blob/stable/CK.TypeCache/README.md) (see "The
+packages of a BinPath" there), logs its problems and removes the types of the packages that it doesn't keep: a type whose
+assembly is not a Model of the BinPath (added by an `[AddType]` of a package) is kept.
 
 ## Named type sets
 
