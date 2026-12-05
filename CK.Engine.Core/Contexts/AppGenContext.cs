@@ -42,7 +42,7 @@ public sealed class AppGenContext : IReaDIScope<GenContext>
 
     /// <summary>
     /// Gets the section of this App in the configuration of the AppContext (<see cref="GenContext.Configuration"/>):
-    /// <c>"App"</c> for the single App of an AppContext, the item of <c>"Apps"</c> of its BinPath otherwise (a group that
+    /// <c>"App"</c> for the single App of an AppContext, its App in <c>"Apps"</c> (keyed by its name) otherwise (a group that
     /// unifies several BinPaths has the section of the first one). Null without configuration and for the purely unified
     /// App.
     /// <para>

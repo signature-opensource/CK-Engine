@@ -168,16 +168,14 @@ public class ReadConfigurationTests
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection( new Dictionary<string, string?>
         {
-            ["Apps:0:Name"] = "$Other",
-            ["Apps:0:Test:Name"] = "Other",
+            ["Apps:$Other:Test:Name"] = "Other",
             // The test BinPath is "First": its App is "$First" (its .App project is "First.App").
-            ["Apps:1:Name"] = "$First",
-            ["Apps:1:Test:Name"] = "First"
+            ["Apps:$First:Test:Name"] = "First"
         } ).Build();
         var gen = CreateGenContext( configuration, typeof( TestSettings ) );
         var app = gen.Apps[0];
         app.Group.Configurations[0].Name.ShouldBe( "First" );
-        app.Configuration.ShouldNotBeNull().Path.ShouldBe( "ckonf:Apps:1" );
+        app.Configuration.ShouldNotBeNull().Path.ShouldBe( "ckonf:Apps:$First" );
         app.TryReadConfiguration<TestSettings>( TestHelper.Monitor, out var model ).ShouldBeTrue();
         model.ShouldNotBeNull().Name.ShouldBe( "First" );
     }
