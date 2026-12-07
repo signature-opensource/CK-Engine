@@ -32,6 +32,8 @@ public sealed partial class BinPathTypeGroup
                                 && _configuration.Assemblies.SetEquals( y._configuration.Assemblies ) );
             return _configuration.ExcludedTypes.SetEquals( y._configuration.ExcludedTypes )
                    && _configuration.Types.SetEquals( y._configuration.Types )
+                   && _configuration.Packages.SetEquals( y._configuration.Packages )
+                   && _configuration.ExcludedPackages.SetEquals( y._configuration.ExcludedPackages )
                    && _configuration.TypeSets.Count == y._configuration.TypeSets.Count
                    && _configuration.TypeSets.All( s => y._configuration.FindTypeSet( s.Name ) is { } o && s.SetEquals( o ) )
                    // The values burnt in the generated code are part of it.

@@ -19,7 +19,7 @@ when it is not a real application but only the group that covers the IPoco and t
 The engine creates the `GenContext` with the configuration of the AppContext (an `IConfiguration`: the `ckonf.json`
 of its Builder as the Builder read it, `AppContextConfiguration.Configuration` of CK.Engine.Configuration), null
 without one (a test, a `CKSetup.xml`). `GenContext.Configuration` is its root; `AppGenContext.Configuration` is the
-section of an App: `"App"` for the single App of the AppContext, otherwise the item of `"Apps"` whose BinPath is the
+section of an App: `"App"` for the single App of the AppContext, otherwise the App of `"Apps"` whose BinPath is the
 App's (`AppContextConfiguration.FindAppSection`); a group that unifies several BinPaths has the one of the first; the
 purely unified App has none.
 
@@ -68,9 +68,10 @@ validated and its secrets (the handles of its section) are resolved by the readi
 
 - a burnt value (a `[Compile]` secret, or a value locked to Compile by a `"$LOCK"`) is the one that the builder burnt
   (the `CompiledValues` of the Apps, already resolved: in a development build and in the build of a deployment);
-- a secret that is not burnt comes from the development secrets (`#Dev/Secrets.json`) in a development build, and is an
-  error in the build of a deployment (`GenContext.IsDeploymentBuild`): its value belongs to the deployed host. A missing
-  optional secret (`"$SECRET?"`) leaves its value absent.
+- a secret that is not burnt comes from the development secrets (`#Dev/Secrets.json`) in a development build, or from
+  the development default of its handle (`"$DEV_DEFAULT"`) when it is missing there, and is an error in the build of a
+  deployment (`GenContext.IsDeploymentBuild`): its value belongs to the deployed host. A missing optional secret
+  (`"$SECRET?"`) without development default leaves its value absent.
 
 The engine receives the development secrets and whether the build is a deployment build from the App builder
 (`CKEngine.RunAsync`); without them (a test), there is no secret and the build is a development one.

@@ -179,9 +179,12 @@ public sealed class GenContext
         resolved = section;
         var values = section.AsEnumerable( makePathsRelative: true ).ToList();
         var handles = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
-        foreach( var (relative, _) in values )
+        // The development defaults of the handles, by the path of their value.
+        var devDefaults = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
+        foreach( var (relative, value) in values )
         {
             if( ConfigurationSecret.IsHandlePath( relative, out var valuePath ) ) handles.Add( valuePath );
+            else if( value != null && ConfigurationSecret.IsDevDefaultPath( relative, out valuePath ) ) devDefaults[valuePath] = value;
         }
         if( handles.Count == 0 ) return true;
         bool success = true;
@@ -190,8 +193,12 @@ public sealed class GenContext
         {
             if( !ConfigurationSecret.IsHandlePath( relative, out var valuePath, out var isOptional ) )
             {
-                // The object of a handle is replaced by the value.
-                if( value != null || !handles.Contains( relative ) ) result.Add( new( relative, value ) );
+                // The object of a handle is replaced by the value (its development default goes with it).
+                if( (value != null || !handles.Contains( relative ))
+                    && !(ConfigurationSecret.IsDevDefaultPath( relative, out var defaulted ) && handles.Contains( defaulted )) )
+                {
+                    result.Add( new( relative, value ) );
+                }
                 continue;
             }
             // The section of a real object is a root key of the host: its name.
@@ -223,6 +230,13 @@ public sealed class GenContext
             if( secret != null )
             {
                 result.Add( new( valuePath, secret ) );
+                continue;
+            }
+            // The development default of the handle: the lowest priority.
+            if( devDefaults.TryGetValue( valuePath, out var devDefault ) )
+            {
+                monitor.Info( $"{where}: it is missing from \"#Dev/{ConfigurationSecret.DevFileName}\", its development default is used." );
+                result.Add( new( valuePath, devDefault ) );
                 continue;
             }
             if( isOptional ) continue;
