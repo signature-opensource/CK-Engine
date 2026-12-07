@@ -6,7 +6,7 @@
     <!-- The code workspace of an App. -->
     <PackageReference Include="CK.CodeGen" Version="18.0.0-0.uc-linux.0.ci.7" />
     <!-- A handler reads the Compile view of the model of a configurable type (ReadConfiguration). -->
-    <PackageReference Include="CK.ConfigurationReader" Version="0.1.0-0.uc-linux.0.ci.8" />
+    <PackageReference Include="CK.ConfigurationReader" Version="0.1.0-0.uc-linux.0.ci.14" />
   </ItemGroup>
   <ItemGroup>
     <!-- The scopes of the run are ReaDI scopes on the groups of the BinPaths. -->
