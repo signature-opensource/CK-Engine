@@ -177,7 +177,7 @@ instances are not started. A failure in the `Ending<T>` or `Closed<T>` step is n
 
 - Before any call of the run, what depends on the signatures: an invalid action, an invalid scope type, a product
   type returned in a scope type and in one of its inner scope types, an action that takes a product of an inner
-  scope.
+  scope, an engine attribute on a member that is not public (it would never be handled).
 - When a scope instance opens, before any call in it, what depends on who applies: a product returned twice, a scope
   type opened twice, a required product that is missing, a cycle, an action that takes a product made in a later step.
 

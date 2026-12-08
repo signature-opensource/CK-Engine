@@ -93,6 +93,28 @@ sealed class Plan
             {
                 AddItemHandlers( monitor, m, t, GetMemberName( t, m ) );
             }
+            CheckNonPublicMembers( monitor, t.Type );
+        }
+    }
+
+    // The type cache reads the public members only: an engine attribute on another member would be silently ignored.
+    // Not a debug check (the scan of the non-public members of the types of the run is cheap compared to the run).
+    void CheckNonPublicMembers( IActivityMonitor monitor, Type type )
+    {
+        const BindingFlags nonPublic = BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        foreach( var m in type.GetMembers( nonPublic ) )
+        {
+            // A nested type is a type of the run (or not) on its own.
+            if( m is Type ) continue;
+            foreach( var a in m.GetCustomAttributesData() )
+            {
+                if( typeof( EngineAttribute ).IsAssignableFrom( a.AttributeType ) )
+                {
+                    var name = a.AttributeType.Name;
+                    if( name.EndsWith( "Attribute", StringComparison.Ordinal ) ) name = name.Substring( 0, name.Length - 9 );
+                    Error( monitor, $"'{type:N}.{m.Name}' carries [{name}] but is not public: an engine attribute decorates a type or a public member." );
+                }
+            }
         }
     }
 

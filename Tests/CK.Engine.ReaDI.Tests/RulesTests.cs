@@ -373,6 +373,30 @@ public class RulesTests
         }
     }
 
+    public sealed class HiddenHandlers
+    {
+        [CommandHandler] public void Visible() { }
+        [CommandHandler] void Hidden() { }
+        [CommandHandler] internal static void HiddenStatic() { }
+    }
+
+    [Test]
+    public async Task an_engine_attribute_on_a_member_that_is_not_public_is_an_error_Async()
+    {
+        var typeCache = new GlobalTypeCache();
+        var gen = new GenContext( typeCache, new AppGenContext( typeCache, "A", typeof( HiddenHandlers ) ) );
+        var engine = new ReaDIEngine( typeCache, gen, [new CoreHandler()], gen.AllTypes );
+        using( TestHelper.Monitor.CollectTexts( out var logs ) )
+        {
+            (await engine.RunAsync( TestHelper.Monitor )).ShouldBeFalse();
+            engine.Calls.ShouldBeEmpty();
+            // Not a debug check: the engine attribute would be silently ignored.
+            logs.ShouldContain( "'CK.Engine.ReaDI.Tests.RulesTests+HiddenHandlers.Hidden' carries [CommandHandler] but is not public: an engine attribute decorates a type or a public member." );
+            logs.ShouldContain( "'CK.Engine.ReaDI.Tests.RulesTests+HiddenHandlers.HiddenStatic' carries [CommandHandler] but is not public: an engine attribute decorates a type or a public member." );
+            logs.ShouldNotContain( l => l.Contains( "HiddenHandlers.Visible'" ) );
+        }
+    }
+
     #endregion
 
     #region A product type in several scope types
