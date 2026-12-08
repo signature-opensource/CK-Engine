@@ -63,7 +63,7 @@ public class TypeSetTests
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
         {
             BinPathTypeGroup.Run( TestHelper.Monitor, configuration ).ShouldNotBeNull().Success.ShouldBeFalse();
-            texts.ShouldContain( t => t.Contains( "is excluded from TypeSet '$Party' (by" ) && t.Contains( "requires it." ) );
+            texts.ShouldContain( t => t.Contains( "is excluded from TypeSet '$Party' (by" ) && t.Contains( "requires it (" ) );
         }
         // Excluding the type that requires it too resolves the conflict.
         party.ExcludedTypes.Add( typeof( WithAlso ) );
@@ -77,7 +77,7 @@ public class TypeSetTests
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
         {
             BinPathTypeGroup.Run( TestHelper.Monitor, configuration ).ShouldNotBeNull().Success.ShouldBeFalse();
-            texts.ShouldContain( t => t.Contains( "is excluded from BinPath" ) && t.Contains( "requires it." ) );
+            texts.ShouldContain( t => t.Contains( "is excluded from BinPath" ) && t.Contains( "requires it (" ) );
         }
     }
 

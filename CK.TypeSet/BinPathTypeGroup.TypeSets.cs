@@ -121,7 +121,7 @@ public sealed partial class BinPathTypeGroup
                     }
                     if( excluder != null )
                     {
-                        monitor.Error( $"Type '{also}' is excluded from {s} (by '{excluder:N}' of {(object?)by ?? $"BinPath '{c.Name}'"}) but [AlsoRegisterType<{also.Name}>] on '{source}' requires it." );
+                        monitor.Error( $"Type '{also}' is excluded from {s} (by '{excluder:N}' of {(object?)by ?? $"BinPath '{c.Name}'"}) but '{source}' requires it (its [AlsoRegisterType<{also.Name}>], or an attribute that brings it on the type or on one of its members)." );
                         alsoOk = false;
                     }
                     else

@@ -322,12 +322,12 @@ public sealed partial class BinPathTypeGroup
                     var excluder = c.ExcludedTypes.FindExcluder( also.Type );
                     if( excluder != null )
                     {
-                        monitor.Error( $"Type '{also}' is excluded from BinPath '{c.Name}' (by '{excluder:N}') but [AlsoRegisterType<{also.Name}>] on '{source}' requires it." );
+                        monitor.Error( $"Type '{also}' is excluded from BinPath '{c.Name}' (by '{excluder:N}') but '{source}' requires it (its [AlsoRegisterType<{also.Name}>], or an attribute that brings it on the type or on one of its members)." );
                         success = false;
                     }
                     else if( packages != null && packages.Cut.Contains( also.Assembly ) )
                     {
-                        monitor.Error( $"Type '{also}' is excluded from BinPath '{c.Name}' (its package '{also.Assembly.Name}' is cut by the excluded packages) but [AlsoRegisterType<{also.Name}>] on '{source}' requires it." );
+                        monitor.Error( $"Type '{also}' is excluded from BinPath '{c.Name}' (its package '{also.Assembly.Name}' is cut by the excluded packages) but '{source}' requires it (its [AlsoRegisterType<{also.Name}>], or an attribute that brings it on the type or on one of its members)." );
                         success = false;
                     }
                     else
