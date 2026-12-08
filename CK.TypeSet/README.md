@@ -19,8 +19,9 @@ For each BinPath, the types of its assemblies are completed by its configuration
    an excluded type that excludes nothing is a warning;
 3. its `BinPathConfiguration.Types` are added (with their configured kind);
 4. the `Types` of its named type sets are added: the inclusion in a set is an inclusion in the BinPath;
-5. the `[AlsoRegisterType]` closure of the selection is added: it cannot bring back an excluded type, nor a type of a
-   cut package (an error);
+5. the `[AlsoRegisterType]` closure of the selection is added (with the types that an attribute class brings where it
+   is used: on a type or on one of its members, `ICachedType.AlsoRegisterTypes`): it cannot bring back an excluded
+   type, nor a type of a cut package (an error);
 6. then the `[OptionalAlsoRegisterType]` of the selection, each one with its own closure: an excluded one (or one whose
    `[AlsoRegisterType]` are excluded) is simply not added (logged).
 
