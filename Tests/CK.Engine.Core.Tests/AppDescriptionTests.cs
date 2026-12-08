@@ -28,7 +28,7 @@ public class AppDescriptionTests
 
         [ReaDI]
         public void AddA( IActivityMonitor monitor, AppGenContext app, AppDescription description )
-            => description.Add( monitor, "Alpha", new JsonArray( "x", "y" ), "The alpha", "Its list." );
+            => description.Add( monitor, "Alpha", new JsonArray( "x", "List<y>" ), "The alpha", "Its list." );
 
         [ReaDI]
         public void Read( AppGenContext app, Closed<AppDescription> description ) => Closed = description.Value;
@@ -57,7 +57,7 @@ public class AppDescriptionTests
             {
               "Alpha": [
                 "x",
-                "y"
+                "List<y>"
               ],
               "Zeta": {
                 "Count": 1

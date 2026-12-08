@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -87,5 +88,6 @@ public sealed class AppDescription
         return o.ToJsonString( _writeOptions ) + Environment.NewLine;
     }
 
-    static readonly JsonSerializerOptions _writeOptions = new() { WriteIndented = true };
+    // As the "appsettings.json": readable generic names (List<T>), not escaped.
+    static readonly JsonSerializerOptions _writeOptions = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 }
