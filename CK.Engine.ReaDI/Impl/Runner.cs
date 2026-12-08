@@ -142,9 +142,13 @@ sealed class Runner
 
     static bool Applies( object scopeInstance, Handler h )
     {
-        return h.DecoratedType == null
-               || scopeInstance is not IReaDIScope scope
-               || scope.Contains( h.DecoratedType );
+        if( h.DecoratedType == null || scopeInstance is not IReaDIScope scope ) return true;
+        if( scope.Contains( h.DecoratedType ) ) return true;
+        foreach( var t in h.Inheritors )
+        {
+            if( scope.Contains( t ) ) return true;
+        }
+        return false;
     }
 
     async Task<bool> RunInstanceAsync( IActivityMonitor monitor, ScopeInstance s )

@@ -52,7 +52,8 @@ A handler is an object whose class carries it:
 
 - the handlers of the host: plain objects given to the `ReaDIEngine`, each one exists once;
 - the implementations of the engine attributes (`EngineAttributeImpl`) that decorate the types of the run and their
-  public members: one handler object per decorated type or member. A child implementation
+  public members, and the public members of their base classes and interfaces: one handler object per decorated type
+  or member (a member is decorated in the type that declares it). A child implementation
   (`ChildEngineAttributeImpl<TItem, TAttr, TParent>`) is a handler like the others.
 
 A class without `[ReaDI]` is not analyzed.
@@ -72,8 +73,10 @@ public ImmutableArray<AppGenContext> OpenApps( GenContext gen ) => gen.Apps;
 ```
 
 A scope instance answers `IReaDIScope.Contains`: the implementation of an engine attribute is called in a scope
-instance only when the instance, and its outer instances, contain the type that it decorates (for a member: the type
-that declares it). A handler of the host is called everywhere.
+instance only when the instance, and its outer instances, contain the type that it decorates. For a member, it is the
+type that declares it or a type of the run that inherits the member (from a base class or an interface): a handler
+method of a base class applies in the Apps of the classes that specialize it, once per App. A handler of the host is
+called everywhere.
 
 ## An action
 

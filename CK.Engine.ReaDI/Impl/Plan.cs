@@ -81,19 +81,45 @@ sealed class Plan
             if( c != null ) _handlers.Add( new Handler( h, c, null, _handlers.Count, c.DisplayName ) );
         }
         // The implementations of the engine attributes, by the name of their decorated type, then by their member.
-        foreach( var t in types.Distinct()
-                               .OrderBy( t => t.CSharpName, StringComparer.Ordinal )
-                               .ThenBy( t => t.Type.Assembly.FullName, StringComparer.Ordinal ) )
+        // A member is decorated in the type that declares it: a base class or an interface of a type of the run is read
+        // too, its members apply where a type of the run that inherits them applies (see Handler.Inheritors).
+        var runTypes = new HashSet<ICachedType>( types );
+        var inheritors = new Dictionary<ICachedType, List<ICachedType>>();
+        var withMembers = new Dictionary<ICachedType, bool>();
+        foreach( var t in runTypes )
         {
-            AddItemHandlers( monitor, t, t, t.Name );
+            for( var b = t.BaseType; b != null; b = b.BaseType ) AddInheritor( b, t );
+            foreach( var i in t.Interfaces ) AddInheritor( i, t );
+        }
+        foreach( var t in runTypes.Concat( inheritors.Keys.Where( b => !runTypes.Contains( b ) ) )
+                                  .OrderBy( t => t.CSharpName, StringComparer.Ordinal )
+                                  .ThenBy( t => t.Type.Assembly.FullName, StringComparer.Ordinal ) )
+        {
+            bool isRunType = runTypes.Contains( t );
+            // The attributes of a type apply to the type only.
+            if( isRunType ) AddItemHandlers( monitor, t, t, t.Name, ImmutableArray<ICachedType>.Empty );
+            var inheritedBy = inheritors.TryGetValue( t, out var l ) ? l.ToImmutableArray() : ImmutableArray<ICachedType>.Empty;
             // First version: the public members of every type are read.
             foreach( var m in t.DeclaredMembers.Where( m => HasEngineAttribute( m ) )
                                                .OrderBy( m => m.Name, StringComparer.Ordinal )
                                                .ThenBy( m => m.ToString(), StringComparer.Ordinal ) )
             {
-                AddItemHandlers( monitor, m, t, GetMemberName( t, m ) );
+                AddItemHandlers( monitor, m, t, GetMemberName( t, m ), inheritedBy );
             }
             CheckNonPublicMembers( monitor, t.Type );
+        }
+
+        // Only the base classes and the interfaces that have a public member with an engine attribute are read.
+        void AddInheritor( ICachedType b, ICachedType t )
+        {
+            if( !withMembers.TryGetValue( b, out var has ) )
+            {
+                has = b.DeclaredMembers.Any( HasEngineAttribute );
+                withMembers.Add( b, has );
+            }
+            if( !has ) return;
+            if( !inheritors.TryGetValue( b, out var list ) ) inheritors.Add( b, list = new List<ICachedType>() );
+            list.Add( t );
         }
     }
 
@@ -145,7 +171,7 @@ sealed class Plan
         return false;
     }
 
-    void AddItemHandlers( IActivityMonitor monitor, ICachedItem item, ICachedType decoratedType, string itemName )
+    void AddItemHandlers( IActivityMonitor monitor, ICachedItem item, ICachedType decoratedType, string itemName, ImmutableArray<ICachedType> inheritors )
     {
         if( !HasEngineAttribute( item ) ) return;
         if( !item.TryGetAllAttributes( monitor, out var attributes ) )
@@ -159,7 +185,7 @@ sealed class Plan
             var c = GetClass( monitor, impl.GetType(), isHostHandler: false );
             if( c != null )
             {
-                _handlers.Add( new Handler( impl, c, decoratedType, _handlers.Count, $"{impl.AttributeName}[{itemName}]" ) );
+                _handlers.Add( new Handler( impl, c, decoratedType, _handlers.Count, $"{impl.AttributeName}[{itemName}]", inheritors ) );
             }
         }
     }

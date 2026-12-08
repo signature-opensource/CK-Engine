@@ -3,6 +3,7 @@ using CK.TypeCache;
 using NUnit.Framework;
 using Shouldly;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using static CK.Testing.MonitorTestHelper;
@@ -395,6 +396,58 @@ public class RulesTests
             logs.ShouldContain( "'CK.Engine.ReaDI.Tests.RulesTests+HiddenHandlers.HiddenStatic' carries [CommandHandler] but is not public: an engine attribute decorates a type or a public member." );
             logs.ShouldNotContain( l => l.Contains( "HiddenHandlers.Visible'" ) );
         }
+    }
+
+    [AttributeUsage( AttributeTargets.Method, AllowMultiple = false, Inherited = false )]
+    public sealed class RecordedAttribute : EngineAttribute
+    {
+        public RecordedAttribute()
+            : base( "CK.Engine.ReaDI.Tests.RulesTests+RecordedAttributeImpl, CK.Engine.ReaDI.Tests" )
+        {
+        }
+    }
+
+    [ReaDI]
+    public sealed class RecordedAttributeImpl : EngineAttributeImpl<CachedMethod, RecordedAttribute>
+    {
+        public static readonly List<string> Calls = new();
+
+        [ReaDI]
+        public void Record( AppGenContext app ) => Calls.Add( $"{DecoratedItem.DeclaringType.Name}.{DecoratedItem.Name} in {app.Name}" );
+    }
+
+    public abstract class RecordedBase
+    {
+        [Recorded] public void OnBase() { }
+    }
+
+    public interface IRecorded
+    {
+        [Recorded] void OnInterface();
+    }
+
+    public sealed class RecordedLeaf : RecordedBase, IRecorded
+    {
+        public void OnInterface() { }
+    }
+
+    [Test]
+    public async Task an_engine_attribute_on_an_inherited_member_applies_where_a_type_that_inherits_it_applies_Async()
+    {
+        RecordedAttributeImpl.Calls.Clear();
+        var typeCache = new GlobalTypeCache();
+        // A: the leaf only (its base class and its interface are not types of the run).
+        // B: the base class and the leaf: one handler per member, called once.
+        // C: none of them.
+        var gen = new GenContext( typeCache,
+                                  new AppGenContext( typeCache, "A", typeof( RecordedLeaf ) ),
+                                  new AppGenContext( typeCache, "B", typeof( RecordedBase ), typeof( RecordedLeaf ) ),
+                                  new AppGenContext( typeCache, "C", typeof( Thing ) ) );
+        var engine = new ReaDIEngine( typeCache, gen, [new CoreHandler()], gen.AllTypes ) { DebugMode = true };
+        (await engine.RunAsync( TestHelper.Monitor )).ShouldBeTrue();
+        RecordedAttributeImpl.Calls.ShouldBe( [
+            "IRecorded.OnInterface in A", "RecordedBase.OnBase in A",
+            "IRecorded.OnInterface in B", "RecordedBase.OnBase in B"], ignoreOrder: true );
     }
 
     #endregion

@@ -225,13 +225,19 @@ sealed class ActionDef
 /// </summary>
 sealed class Handler
 {
-    public Handler( object instance, HandlerClass handlerClass, ICachedType? decoratedType, int index, string name )
+    public Handler( object instance,
+                    HandlerClass handlerClass,
+                    ICachedType? decoratedType,
+                    int index,
+                    string name,
+                    ImmutableArray<ICachedType> inheritors = default )
     {
         Instance = instance;
         Class = handlerClass;
         DecoratedType = decoratedType;
         Index = index;
         Name = name;
+        Inheritors = inheritors.IsDefault ? ImmutableArray<ICachedType>.Empty : inheritors;
     }
 
     public object Instance { get; }
@@ -242,6 +248,12 @@ sealed class Handler
     /// The decorated type (for a member: the type that declares it). Null for a handler of the host.
     /// </summary>
     public ICachedType? DecoratedType { get; }
+
+    /// <summary>
+    /// For a member: the types of the run that inherit it from its <see cref="DecoratedType"/> (a base class or an
+    /// interface). The handler applies where its decorated type or one of them applies.
+    /// </summary>
+    public ImmutableArray<ICachedType> Inheritors { get; }
 
     /// <summary>
     /// The position of the handler in the default order.
