@@ -4,9 +4,9 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- The code workspace of an App. -->
-    <PackageReference Include="CK.CodeGen" Version="18.0.0-0.uc-linux" />
+    <PackageReference Include="CK.CodeGen" Version="18.0.0-0.uc.3.ci.9" />
     <!-- A handler reads the Compile view of the model of a configurable type (ReadConfiguration). -->
-    <PackageReference Include="CK.ConfigurationReader" Version="0.1.0-0.uc-linux.0.ci.17" />
+    <PackageReference Include="CK.ConfigurationReader" Version="0.1.0-0.uc.2.ci.18" />
   </ItemGroup>
   <ItemGroup>
     <!-- The scopes of the run are ReaDI scopes on the groups of the BinPaths. -->
