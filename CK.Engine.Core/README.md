@@ -103,3 +103,15 @@ public void Burn( IActivityMonitor monitor, AppGenContext app, CompiledConfigura
 public void ConfigureHost( IActivityMonitor monitor, AppGenContext app, HostConfigurationBuilder host )
     => host.AddCall( monitor, typeof( AppIdentityHost ), nameof( AppIdentityHost.InitializeCoreIdentity ) );
 ```
+
+- `EngineCoreHandler.CreateDescription` returns the `AppDescription` of an App: what the engines computed, for the
+  tools. An action that takes it adds a named section (`AppDescription.Add( monitor, name, json, title, markdown )`,
+  a name once); the sections are ordered by their name, never a secret value, a date or a path of the build machine.
+  The engine keeps it (`EngineResult.BinPath.Description`) and the App builder writes it after a successful run: the
+  JSON of the sections in the `architecture.json` of the host, their Markdown at the end of its `architecture.md`.
+  The Cris engine adds `"Cris"`: the commands and the events of the App, their handlers.
+
+```csharp
+[ReaDI]
+public void Describe( IActivityMonitor monitor, AppGenContext app, ICrisDirectoryServiceEngine directory, AppDescription description )
+```

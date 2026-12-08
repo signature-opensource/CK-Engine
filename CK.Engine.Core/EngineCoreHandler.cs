@@ -43,4 +43,13 @@ public sealed class EngineCoreHandler
     /// <returns>The host configuration of the App.</returns>
     [ReaDI]
     public HostConfigurationBuilder CreateHostConfiguration( AppGenContext app ) => new HostConfigurationBuilder();
+
+    /// <summary>
+    /// The description of an App (what the engines computed, for the tools): completed by the handlers that take it,
+    /// written by the App builder after the run.
+    /// </summary>
+    /// <param name="app">The App.</param>
+    /// <returns>The description of the App.</returns>
+    [ReaDI]
+    public AppDescription CreateDescription( AppGenContext app ) => new AppDescription();
 }
