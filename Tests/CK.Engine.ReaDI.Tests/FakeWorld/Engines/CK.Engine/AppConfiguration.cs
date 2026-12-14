@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace CK.Engine.ReaDI.Tests;
 
 /// <summary>
-/// The configuration of an App: plain data, as its "ckonf.json". The engines of the packages read in it what
+/// The configuration of an App: plain data, as its "ckonf.jsonc". The engines of the packages read in it what
 /// concerns them (AppIdentity: the local parties; TypeScript and gRPC: their targets).
 /// </summary>
 public sealed class AppConfiguration

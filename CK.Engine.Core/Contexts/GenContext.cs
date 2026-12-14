@@ -29,7 +29,7 @@ public sealed class GenContext
     /// </summary>
     /// <param name="typeGroups">The groups of the BinPaths: the first one is the unified one.</param>
     /// <param name="configuration">
-    /// The configuration of the AppContext (the "ckonf.json" of its Builder as the Builder read it: see
+    /// The configuration of the AppContext (the "ckonf.jsonc" of its Builder as the Builder read it: see
     /// <c>AppContextConfiguration.Configuration</c>), null when there is none (a test, a "CKSetup.xml"): the configurable
     /// types then have their defaults. Each App finds its section in it (see <see cref="AppGenContext.Configuration"/>).
     /// </param>
@@ -68,7 +68,7 @@ public sealed class GenContext
     public ImmutableArray<AppGenContext> Apps => _apps;
 
     /// <summary>
-    /// Gets the configuration of the AppContext (the root of its "ckonf.json"), null when the run has none.
+    /// Gets the configuration of the AppContext (the root of its "ckonf.jsonc"), null when the run has none.
     /// <para>
     /// The handlers read the configuration of a configurable real object with <see cref="TryReadConfiguration{T}"/>
     /// and <see cref="TryReadBuildConfiguration{T}"/>, the one of a configurable singleton with

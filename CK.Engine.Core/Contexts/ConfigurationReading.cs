@@ -11,7 +11,7 @@ namespace CK.Setup;
 static class ConfigurationReading
 {
     // The configuration of the AppContext as an immutable section: a root that is not a section is named "ckonf" (the
-    // name of the root section of a "ckonf.json").
+    // name of the root section of a "ckonf.jsonc").
     public static ImmutableConfigurationSection? ToSection( IConfiguration? configuration )
     {
         switch( configuration )
