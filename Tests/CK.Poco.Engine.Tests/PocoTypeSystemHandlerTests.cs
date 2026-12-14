@@ -13,10 +13,10 @@ using static CK.Testing.MonitorTestHelper;
 namespace CK.Poco.Engine.Tests;
 
 [TestFixture]
-public class PocoTypeSystemHandlerTests
+public partial class PocoTypeSystemHandlerTests
 {
     [RegisterPocoType( typeof( List<int> ) )]
-    public interface IThing : IPoco
+    public partial interface IThing : IPoco
     {
         string Name { get; set; }
     }
