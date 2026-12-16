@@ -83,7 +83,10 @@ The engine receives the development secrets and whether the build is a deploymen
 - `EngineCoreHandler.OpenApps` opens the Apps, the unified one first.
 - `EngineCoreHandler.CreateCompiledConfiguration` returns the `CompiledConfigurationBuilder` of an App: the values
   burnt in its generated code, starting with the compiled values and locks of its BinPath configuration. An action
-  that takes it adds values (`CompiledConfigurationBuilder.Add`); the engine closes it when it generates the map.
+  that takes it adds values (`CompiledConfigurationBuilder.Add`); the engine closes it when it generates the map. An
+  engine that compiles a `[Compile]` value replaces the value as the builder burnt it (its leaves) by its compiled form
+  (`CompiledConfigurationBuilder.Replace`: a Cris frontier, written as a list, is burnt as the name of its run time
+  filter); only a burnt value can be replaced, once.
 
 ```csharp
 [ReaDI]
