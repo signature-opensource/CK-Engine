@@ -205,9 +205,13 @@ public class PocoTypeIncludeVisitor<T> : PocoTypeVisitor<T> where T : class, ILi
             foreach( var a in abstractPoco.Generalizations )
             {
                 Visit( a );
-                // The generic arguments that this abstract Poco declares may differ from the shared ones.
-                for( int i = 0; i < a.GenericArguments.Count; ++i ) Visit( abstractPoco.GetDeclaredGenericArgument( a, i ) );
             }
+        }
+        // The generic arguments that this abstract Poco declares may differ from the shared ones (and from the ones of
+        // its primaries).
+        foreach( var a in abstractPoco.AllGeneralizations )
+        {
+            for( int i = 0; i < a.GenericArguments.Count; ++i ) Visit( abstractPoco.GetDeclaredGenericArgument( a, i ) );
         }
         // Visiting the fields' types. This is useful to discover the AbstractReadOnly collections
         // (IReadOnly List/Set/Dictionary) that are referenced by a abstract Poco (other fields types

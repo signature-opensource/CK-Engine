@@ -201,6 +201,16 @@ public partial class PocoGenericArgumentTests
     }
 
     [Test]
+    public void a_set_rooted_on_an_abstract_base_includes_the_arguments_it_declares()
+    {
+        var b = Build( typeof( IListQueryExt ) );
+        var instance = Instance( b, typeof( IListQuery ) );
+        var onBase = b.FindByType<IAbstractPocoType>( typeof( IBaseListQuery ) ).ShouldNotBeNull().GetDeclaredGenericArgument( instance, 0 );
+        var ts = b.Lock( TestHelper.Monitor );
+        ts.SetManager.Empty.Include( [ts.FindByType( typeof( IBaseListQuery ) )!] ).Contains( onBase ).ShouldBeTrue();
+    }
+
+    [Test]
     public void an_abstract_base_that_no_family_implements_is_not_an_error()
     {
         // A library's abstract base in an App that doesn't implement it: its generic base isn't registered.
