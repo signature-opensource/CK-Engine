@@ -278,7 +278,7 @@ partial class PocoType
             {
                 IPocoType t = arguments[i].Type;
                 hasImplementationLess |= t.ImplementationLess;
-                _ = new PocoTypeRef( this, t, ~i );
+                _ = new PocoTypeRef( this, t, i );
             }
             _genericArguments = arguments;
             // Initial check for implementation less.
