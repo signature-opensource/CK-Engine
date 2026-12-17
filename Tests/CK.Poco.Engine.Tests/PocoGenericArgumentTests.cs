@@ -200,6 +200,14 @@ public partial class PocoGenericArgumentTests
         ts.SetManager.Empty.Include( [ts.FindByType( typeof( IListQuery ) )!] ).Contains( onBase ).ShouldBeTrue();
     }
 
+    [Test]
+    public void an_abstract_base_that_no_family_implements_is_not_an_error()
+    {
+        // A library's abstract base in an App that doesn't implement it: its generic base isn't registered.
+        var b = Build( typeof( IBaseQuery ), typeof( IListQueryExt ) );
+        b.FindByType( typeof( ICmd<string> ) ).ShouldBeNull();
+    }
+
     [CKTypeDefiner]
     public partial interface IBaseQuery : ICmd<string> { }
 

@@ -74,7 +74,16 @@ public sealed partial class PocoTypeSystemBuilder
         foreach( var a in i.GetCustomAttributes<PocoGenericBaseAttribute>( false ) )
         {
             var b = a.GenericBase;
-            if( !i.GetInterfaces().Contains( b ) || FindByType( b )?.NonNullable is not IAbstractPocoType instance || !instance.IsGenericType )
+            if( !i.GetInterfaces().Contains( b ) || !typeof( IPoco ).IsAssignableFrom( b ) )
+            {
+                monitor.Error( $"Invalid [PocoGenericBase] on '{i:C}': '{b:C}' is not one of its generic Poco bases." );
+                success = false;
+                continue;
+            }
+            var registered = FindByType( b );
+            // A generic Poco base that no family implements isn't registered: nobody can ask for its arguments.
+            if( registered == null ) continue;
+            if( registered.NonNullable is not IAbstractPocoType instance || !instance.IsGenericType )
             {
                 monitor.Error( $"Invalid [PocoGenericBase] on '{i:C}': '{b:C}' is not one of its generic Poco bases." );
                 success = false;
