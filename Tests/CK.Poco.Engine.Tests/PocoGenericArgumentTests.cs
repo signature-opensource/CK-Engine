@@ -108,4 +108,166 @@ public partial class PocoGenericArgumentTests
         t2.Type.ShouldBe( typeof( int ) );
         t2.IsNullable.ShouldBeFalse();
     }
+
+    public partial interface IItem : IPoco { }
+
+    public partial interface IDecl0 : ICmd<string> { }
+    public partial interface IDecl1 : ICmd<string?> { }
+    public partial interface IDecl2 : ICmd<List<string?>?> { }
+    public partial interface IDecl3 : ICmd<string?[]> { }
+    public partial interface IDecl4 : ICmd<Dictionary<string, List<int?>>> { }
+    public partial interface IDecl5 : ICmd<int> { }
+    public partial interface IDecl6 : ICmd<int?> { }
+    public partial interface IDecl7 : ICmd<(string A, List<string>? B)> { }
+    public partial interface IDecl8 : ICmd<(int, string)?> { }
+    public partial interface IDecl9 : ICmd<(int A, (string B, int) C)> { }
+    public partial interface IDecl10 : ICmd<IItem?> { }
+
+    // The same declared types, on properties: the type system reads them with NullabilityInfoContext.
+    static class Probes
+    {
+        public static string P0 => default!;
+        public static string? P1 => default;
+        public static List<string?>? P2 => default;
+        public static string?[] P3 => default!;
+        public static Dictionary<string, List<int?>> P4 => default!;
+        public static int P5 => default;
+        public static int? P6 => default;
+        public static (string A, List<string>? B) P7 => default;
+        public static (int, string)? P8 => default;
+        public static (int A, (string B, int) C) P9 => default;
+        public static IItem? P10 => default;
+    }
+
+    static IPocoType Declared( PocoTypeSystemBuilder builder, Type poco )
+        => builder.FindByType<IPrimaryPocoType>( poco ).ShouldNotBeNull().GetDeclaredGenericArgument( Instance( builder, poco ), 0 );
+
+    [TestCase( typeof( IDecl0 ), "P0" )]
+    [TestCase( typeof( IDecl1 ), "P1" )]
+    [TestCase( typeof( IDecl2 ), "P2" )]
+    [TestCase( typeof( IDecl3 ), "P3" )]
+    [TestCase( typeof( IDecl4 ), "P4" )]
+    [TestCase( typeof( IDecl5 ), "P5" )]
+    [TestCase( typeof( IDecl6 ), "P6" )]
+    [TestCase( typeof( IDecl7 ), "P7" )]
+    [TestCase( typeof( IDecl8 ), "P8" )]
+    [TestCase( typeof( IDecl9 ), "P9" )]
+    [TestCase( typeof( IDecl10 ), "P10" )]
+    public void the_declared_argument_is_the_written_one( Type command, string probe )
+    {
+        var b = Build( command, typeof( IItem ) );
+        // The type system caches a type per nullability and tuple names: the same object is the same type.
+        Declared( b, command ).ShouldBeSameAs( b.Register( TestHelper.Monitor, typeof( Probes ).GetProperty( probe )! ) );
+    }
+
+    [CKTypeDefiner]
+    public partial interface IBaseQuery : ICmd<string> { }
+
+    public partial interface IMyQuery : IBaseQuery { }
+
+    [Test]
+    public void an_abstract_base_declares_for_its_families()
+    {
+        var b = Build( typeof( IMyQuery ) );
+        var instance = Instance( b, typeof( IMyQuery ) );
+        var my = Declared( b, typeof( IMyQuery ) );
+        my.Type.ShouldBe( typeof( string ) );
+        my.IsNullable.ShouldBeFalse();
+        b.FindByType<IAbstractPocoType>( typeof( IBaseQuery ) ).ShouldNotBeNull()
+         .GetDeclaredGenericArgument( instance, 0 ).ShouldBeSameAs( my );
+    }
+
+    [CKTypeDefiner]
+    public partial interface IBaseItemQuery : ICmd<IItem?> { }
+
+    public partial interface IItemQuery : IBaseItemQuery { }
+
+    public partial interface IItemQueryExt : IItemQuery, ICmd<IItem> { }
+
+    [Test]
+    public void a_family_narrows_its_abstract_base()
+    {
+        var b = Build( typeof( IItemQueryExt ), typeof( IItem ) );
+        var instance = Instance( b, typeof( IItemQuery ) );
+        var onBase = b.FindByType<IAbstractPocoType>( typeof( IBaseItemQuery ) ).ShouldNotBeNull().GetDeclaredGenericArgument( instance, 0 );
+        onBase.Type.ShouldBe( typeof( IItem ) );
+        onBase.IsNullable.ShouldBeTrue();
+        var onFamily = Declared( b, typeof( IItemQuery ) );
+        onFamily.Type.ShouldBe( typeof( IItem ) );
+        onFamily.IsNullable.ShouldBeFalse();
+    }
+
+#nullable disable
+    public partial interface IOldCmd : ICmd<string> { }
+#nullable restore
+
+    [Test]
+    public void without_attribute_the_shared_argument_applies()
+    {
+        var b = Build( typeof( IOldCmd ) );
+        var declared = Declared( b, typeof( IOldCmd ) );
+        declared.ShouldBeSameAs( Instance( b, typeof( IOldCmd ) ).GenericArguments[0].Type );
+        declared.IsNullable.ShouldBeTrue();
+    }
+
+    public partial interface IItemCmd : ICmd<IItem?> { }
+    public partial interface IItemCmdExt : IItemCmd, ICmd<IItem> { }
+
+    // C# refuses other tuple names for one interface in an interface list (CS8140): only a hand-written attribute
+    // can declare them, on an interface that declares no generic base itself.
+    public partial interface ITupleMergeCmd : ICmd<(int, string)> { }
+    [PocoGenericBase( typeof( ICmd<(int, string)> ), new byte[] { 0, 1 }, new string?[] { "A", "B" } )]
+    public partial interface ITupleMergeCmdExt : ITupleMergeCmd { }
+
+    [Test]
+    public void the_merge_keeps_the_most_specialized()
+    {
+        var b = Build( typeof( IItemCmdExt ), typeof( ITupleMergeCmdExt ), typeof( IItem ) );
+        var item = Declared( b, typeof( IItemCmd ) );
+        item.Type.ShouldBe( typeof( IItem ) );
+        item.IsNullable.ShouldBeFalse();
+        var tuple = (IRecordPocoType)Declared( b, typeof( ITupleMergeCmd ) );
+        tuple.Fields.Select( f => f.Name ).ShouldBe( ["A", "B"] );
+    }
+
+    public partial interface ICrossCmd : ICmd<(string?, string)> { }
+    public partial interface ICrossCmdExt : ICrossCmd, ICmd<(string, string?)> { }
+
+    public partial interface IOtherNamesCmd : ICmd<(int A, int B)> { }
+    [PocoGenericBase( typeof( ICmd<(int, int)> ), new byte[] { 0 }, new string?[] { "X", "Y" } )]
+    public partial interface IOtherNamesCmdExt : IOtherNamesCmd { }
+
+    [TestCase( typeof( ICrossCmdExt ), "ICrossCmd" )]
+    [TestCase( typeof( IOtherNamesCmdExt ), "IOtherNamesCmd" )]
+    public void crossing_declarations_are_an_error( Type poco, string name )
+    {
+        var cache = new GlobalTypeCache();
+        var builder = new PocoTypeSystemBuilder( new ExtMemberInfoFactory() );
+        using( TestHelper.Monitor.CollectTexts( out var logs ) )
+        {
+            builder.Initialize( TestHelper.Monitor, [cache.Get( poco )] ).ShouldBeFalse();
+            logs.ShouldContain( l => l.StartsWith( "Generic argument 'TResult' of '" )
+                                     && l.Contains( $"PocoGenericArgumentTests.{name}'" )
+                                     && l.EndsWith( "': these declarations are incompatible." ) );
+        }
+    }
+
+    [PocoGenericBase( typeof( ICmd<string> ), new byte[] { 1, 1 }, new string?[] { } )]
+    public partial interface IBadCmd : ICmd<string> { }
+
+    [PocoGenericBase( typeof( ICmd<string> ), new byte[] { 1 }, new string?[] { } )]
+    public partial interface INotABaseCmd : IPoco { }
+
+    [TestCase( typeof( IBadCmd ), "Invalid [PocoGenericBase] on 'PocoGenericArgumentTests.IBadCmd': its flags or tuple names don't fit '" )]
+    [TestCase( typeof( INotABaseCmd ), "Invalid [PocoGenericBase] on 'PocoGenericArgumentTests.INotABaseCmd': '" )]
+    public void a_misfit_attribute_is_an_error( Type poco, string start )
+    {
+        var cache = new GlobalTypeCache();
+        var builder = new PocoTypeSystemBuilder( new ExtMemberInfoFactory() );
+        using( TestHelper.Monitor.CollectTexts( out var logs ) )
+        {
+            builder.Initialize( TestHelper.Monitor, [cache.Get( poco ), cache.Get( typeof( IDecl0 ) )] ).ShouldBeFalse();
+            logs.ShouldContain( l => l.StartsWith( start ) );
+        }
+    }
 }

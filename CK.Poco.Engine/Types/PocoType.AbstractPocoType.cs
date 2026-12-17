@@ -12,6 +12,17 @@ namespace CK.Setup;
 
 partial class PocoType
 {
+    // The implementation of GetDeclaredGenericArgument, for the abstract and primary Pocos.
+    internal static IPocoType FindDeclaredGenericArgument( Dictionary<(IAbstractPocoType, int), IPocoType>? declared,
+                                                           bool isGeneralization,
+                                                           IAbstractPocoType instance,
+                                                           int index )
+    {
+        Throw.CheckArgument( isGeneralization && instance.IsGenericType );
+        Throw.CheckArgument( index >= 0 && index < instance.GenericArguments.Count );
+        return declared != null && declared.TryGetValue( (instance, index), out var t ) ? t : instance.GenericArguments[index].Type;
+    }
+
     internal static AbstractPocoType CreateAbstractPoco( IActivityMonitor monitor,
                                                          PocoTypeSystemBuilder s,
                                                          Type tAbstract,
@@ -70,6 +81,8 @@ partial class PocoType
         public IPocoGenericTypeDefinition? GenericTypeDefinition => NonNullable.GenericTypeDefinition;
 
         public IReadOnlyList<(IPocoGenericParameter Parameter, IPocoType Type)> GenericArguments => NonNullable.GenericArguments;
+
+        public IPocoType GetDeclaredGenericArgument( IAbstractPocoType instance, int index ) => NonNullable.GetDeclaredGenericArgument( instance, index );
 
         IAbstractPocoType IAbstractPocoType.Nullable => this;
 
@@ -135,6 +148,16 @@ partial class PocoType
         public IPocoGenericTypeDefinition? GenericTypeDefinition => _genericTypeDefinition;
 
         public IReadOnlyList<(IPocoGenericParameter Parameter, IPocoType Type)> GenericArguments => _genericArguments;
+
+        Dictionary<(IAbstractPocoType, int), IPocoType>? _declaredArguments;
+
+        internal void SetDeclaredGenericArguments( Dictionary<(IAbstractPocoType, int), IPocoType> declared ) => _declaredArguments = declared;
+
+        public IPocoType GetDeclaredGenericArgument( IAbstractPocoType instance, int index )
+        {
+            instance = instance.NonNullable;
+            return FindDeclaredGenericArgument( _declaredArguments, AllGeneralizations.Contains( instance ), instance, index );
+        }
 
         public IEnumerable<IAbstractPocoType> AllSpecializations
         {
@@ -363,6 +386,9 @@ partial class PocoType
 
         public IReadOnlyList<(IPocoGenericParameter Parameter, IPocoType Type)> GenericArguments => Array.Empty<(IPocoGenericParameter, IPocoType)>();
 
+        // IPoco has no generalization.
+        public IPocoType GetDeclaredGenericArgument( IAbstractPocoType instance, int index ) => FindDeclaredGenericArgument( null, false, instance, index );
+
         IOneOfPocoType IOneOfPocoType.Nullable => Nullable;
 
         IOneOfPocoType IOneOfPocoType.NonNullable => this;
@@ -415,6 +441,13 @@ partial class PocoType
         public IPocoGenericTypeDefinition? GenericTypeDefinition => _genericTypeDefinition;
 
         public IReadOnlyList<(IPocoGenericParameter Parameter, IPocoType Type)> GenericArguments => _genericArguments;
+
+        // An implementation less abstract Poco has no family that would use its declarations: the bare arguments apply.
+        public IPocoType GetDeclaredGenericArgument( IAbstractPocoType instance, int index )
+        {
+            instance = instance.NonNullable;
+            return FindDeclaredGenericArgument( null, AllGeneralizations.Contains( instance ), instance, index );
+        }
 
         public IReadOnlyList<IPrimaryPocoType> PrimaryPocoTypes => Array.Empty<IPrimaryPocoType>();
 
