@@ -434,11 +434,12 @@ public sealed partial class PocoTypeSystemBuilder : IPocoTypeSystemBuilder
     IPocoType? OnAbstractPoco( IActivityMonitor monitor, IExtNullabilityInfo nType, Type? tGen )
     {
         var result = OnAbstractPoco( monitor, nType.Type, tGen );
+        // A cached type is the oblivious (nullable) one.
         return result == null
                 ? null
                 : nType.IsNullable
                     ? result.Nullable
-                    : result;
+                    : result.NonNullable;
     }
 
     // This may be an already registered one because there's at least one implementation for

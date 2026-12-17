@@ -160,6 +160,17 @@ public partial class PocoGenericArgumentTests
         Declared( b, command ).ShouldBeSameAs( b.Register( TestHelper.Monitor, typeof( Probes ).GetProperty( probe )! ) );
     }
 
+    public partial interface INestedCmd : ICmd<ICmd<string>> { }
+
+    [Test]
+    public void a_generic_abstract_Poco_argument_keeps_its_nullability()
+    {
+        var b = Build( typeof( INestedCmd ), typeof( IDecl0 ) );
+        var declared = Declared( b, typeof( INestedCmd ) );
+        declared.Type.ShouldBe( typeof( ICmd<string> ) );
+        declared.IsNullable.ShouldBeFalse();
+    }
+
     [CKTypeDefiner]
     public partial interface IBaseQuery : ICmd<string> { }
 
