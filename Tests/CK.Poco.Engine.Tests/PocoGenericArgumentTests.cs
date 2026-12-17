@@ -171,6 +171,35 @@ public partial class PocoGenericArgumentTests
         declared.IsNullable.ShouldBeFalse();
     }
 
+    [Test]
+    public void a_set_that_includes_a_family_includes_its_declared_arguments()
+    {
+        var b = Build( typeof( IDecl7 ) );
+        var declared = Declared( b, typeof( IDecl7 ) );
+        declared.ShouldNotBeSameAs( Instance( b, typeof( IDecl7 ) ).GenericArguments[0].Type );
+        var ts = b.Lock( TestHelper.Monitor );
+        ts.SetManager.Empty.Include( [ts.FindByType( typeof( IDecl7 ) )!] ).Contains( declared ).ShouldBeTrue();
+    }
+
+    [CKTypeDefiner]
+    public partial interface IBaseListQuery : ICmd<(int X, string? Y)> { }
+
+    public partial interface IListQuery : IBaseListQuery { }
+
+    public partial interface IListQueryExt : IListQuery, ICmd<(int X, string Y)> { }
+
+    [Test]
+    public void a_set_that_includes_a_family_includes_the_declared_arguments_of_its_abstract_bases()
+    {
+        var b = Build( typeof( IListQueryExt ) );
+        var instance = Instance( b, typeof( IListQuery ) );
+        var onBase = b.FindByType<IAbstractPocoType>( typeof( IBaseListQuery ) ).ShouldNotBeNull().GetDeclaredGenericArgument( instance, 0 );
+        // Only the abstract base declares this one: no field nor shared argument reaches it.
+        ((IRecordPocoType)onBase).Fields[1].Type.IsNullable.ShouldBeTrue();
+        var ts = b.Lock( TestHelper.Monitor );
+        ts.SetManager.Empty.Include( [ts.FindByType( typeof( IListQuery ) )!] ).Contains( onBase ).ShouldBeTrue();
+    }
+
     [CKTypeDefiner]
     public partial interface IBaseQuery : ICmd<string> { }
 
