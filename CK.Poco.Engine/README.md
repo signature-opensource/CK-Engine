@@ -90,6 +90,21 @@ whether it is null or not.
 For a reference type, the oblivious type is its non nullable version. **Caution:** this reverts the "runtime
 behavior". This avoids all the `?` in the oblivious type names.
 
+### The declared generic arguments
+
+A generic abstract Poco (`ICommand<string>`) has one `GenericArguments` type per parameter, read from the runtime
+type: a reference type is nullable at its root, its nested reference types are not-null and its tuples have no names.
+`IPrimaryPocoType.GetDeclaredGenericArgument( instance, index )` (and the same method of `IAbstractPocoType`) gives the
+argument as the Poco declares it instead: what its interfaces write in the `[PocoGenericBase]` attributes that the
+immutable Poco generator generates (CK.Abstractions), with every `?` and every tuple name. When nothing declares it,
+it is the `GenericArguments` type.
+
+When several interfaces of a family (or the generalizations of an abstract Poco) declare the same instance, the most
+specialized declaration wins: it is not-null wherever another one is, and keeps the other's tuple names. Two
+declarations where neither is more specialized are an error, like two secondary interfaces that declare
+`(int A, string B)` and `(int X, string B)`. The declared types are registered in the type system and in the type sets
+that contain the Poco, so the code generators can use them (the TypeScript generator does).
+
 ## The member information
 
 `IExtMemberInfoFactory` (`ExtMemberInfoFactory`) gives the `IExtMemberInfo` of the types, properties, fields, parameters
