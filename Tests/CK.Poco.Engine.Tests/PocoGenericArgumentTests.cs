@@ -137,6 +137,22 @@ public partial class PocoGenericArgumentTests
         public static (int, string)? P8 => default;
         public static (int A, (string B, int) C) P9 => default;
         public static IItem? P10 => default;
+        public static List<(int A, string? B)> P11 => default!;
+    }
+
+    [CKTypeDefiner]
+    public partial interface IListQuery<T> : ICmd<List<T>> { }
+
+    public partial interface IThroughIntermediate : IListQuery<(int A, string? B)> { }
+
+    [Test]
+    public void a_base_reached_through_an_intermediate_generic_base_has_the_declared_argument()
+    {
+        var b = Build( typeof( IThroughIntermediate ) );
+        var cmd = b.FindByType<IAbstractPocoType>( typeof( ICmd<List<(int, string)>> ) ).ShouldNotBeNull();
+        b.FindByType<IPrimaryPocoType>( typeof( IThroughIntermediate ) ).ShouldNotBeNull()
+         .GetDeclaredGenericArgument( cmd, 0 )
+         .ShouldBeSameAs( b.Register( TestHelper.Monitor, typeof( Probes ).GetProperty( "P11" )! ) );
     }
 
     static IPocoType Declared( PocoTypeSystemBuilder builder, Type poco )
