@@ -76,6 +76,8 @@ partial class PocoType
 
             public IReadOnlyList<IAbstractPocoType> AllAbstractTypes => NonNullable._allAbstractHolder;
 
+            public IPocoType GetDeclaredGenericArgument( IAbstractPocoType instance, int index ) => NonNullable.GetDeclaredGenericArgument( instance, index );
+
             IAbstractPocoType IReadOnlyList<IAbstractPocoType>.this[int index] => NonNullable.AbstractTypes[index].Nullable;
 
             IEnumerator<IAbstractPocoType> IEnumerable<IAbstractPocoType>.GetEnumerator() => NonNullable.AbstractTypes.Select( a => a.Nullable ).GetEnumerator();
@@ -259,6 +261,16 @@ partial class PocoType
         internal void SetAllAbstractTypes( IAbstractPocoType[] types )
         {
             _allAbstractHolder = new AllAbstractHolder( types );
+        }
+
+        Dictionary<(IAbstractPocoType, int), IPocoType>? _declaredArguments;
+
+        internal void SetDeclaredGenericArguments( Dictionary<(IAbstractPocoType, int), IPocoType> declared ) => _declaredArguments = declared;
+
+        public IPocoType GetDeclaredGenericArgument( IAbstractPocoType instance, int index )
+        {
+            instance = instance.NonNullable;
+            return FindDeclaredGenericArgument( _declaredArguments, AllAbstractTypes.Contains( instance ), instance, index );
         }
 
         internal void OnAbstractImplementationLess( IAbstractPocoType a )

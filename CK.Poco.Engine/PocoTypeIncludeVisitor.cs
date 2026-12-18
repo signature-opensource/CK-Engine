@@ -139,7 +139,8 @@ public class PocoTypeIncludeVisitor<T> : PocoTypeVisitor<T> where T : class, ILi
     }
 
     /// <summary>
-    /// Visits <see cref="IPrimaryPocoType.Fields"/> and <see cref="IPrimaryPocoType.AbstractTypes"/>.
+    /// Visits <see cref="IPrimaryPocoType.Fields"/>, <see cref="IPrimaryPocoType.AbstractTypes"/> and the generic arguments
+    /// the family declares (<see cref="IPrimaryPocoType.GetDeclaredGenericArgument(IAbstractPocoType, int)"/>).
     /// </summary>
     /// <param name="primary">The primary poco type.</param>
     protected override void VisitPrimaryPoco( IPrimaryPocoType primary )
@@ -160,6 +161,8 @@ public class PocoTypeIncludeVisitor<T> : PocoTypeVisitor<T> where T : class, ILi
             foreach( var a in primary.AbstractTypes )
             {
                 Visit( a );
+                // The generic arguments that the family declares may differ from the shared ones (nullability, tuple names).
+                for( int i = 0; i < a.GenericArguments.Count; ++i ) Visit( primary.GetDeclaredGenericArgument( a, i ) );
             }
         }
         foreach( var s in primary.SecondaryTypes )
@@ -203,6 +206,12 @@ public class PocoTypeIncludeVisitor<T> : PocoTypeVisitor<T> where T : class, ILi
             {
                 Visit( a );
             }
+        }
+        // The generic arguments that this abstract Poco declares may differ from the shared ones (and from the ones of
+        // its primaries).
+        foreach( var a in abstractPoco.AllGeneralizations )
+        {
+            for( int i = 0; i < a.GenericArguments.Count; ++i ) Visit( abstractPoco.GetDeclaredGenericArgument( a, i ) );
         }
         // Visiting the fields' types. This is useful to discover the AbstractReadOnly collections
         // (IReadOnly List/Set/Dictionary) that are referenced by a abstract Poco (other fields types

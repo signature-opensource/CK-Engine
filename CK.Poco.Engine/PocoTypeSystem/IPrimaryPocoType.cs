@@ -37,6 +37,22 @@ public interface IPrimaryPocoType : ICompositePocoType
     IReadOnlyList<IAbstractPocoType> AllAbstractTypes { get; }
 
     /// <summary>
+    /// Gets the generic argument of a generic abstract Poco of <see cref="AllAbstractTypes"/> as this family declares
+    /// it or, when no interface of the family declares it, its <see cref="IAbstractPocoType.GenericArguments"/> type
+    /// (the root of a reference type is nullable and the nested reference types are not-null).
+    /// <para>
+    /// The declared arguments come from the <see cref="CK.Core.PocoGenericBaseAttribute"/> that the immutable Poco
+    /// generator writes on the interfaces: they keep the nullability and the tuple element names written by the developer.
+    /// When several interfaces declare the same instance, the most specialized declaration wins (not-null over nullable,
+    /// named tuple over unnamed one).
+    /// </para>
+    /// </summary>
+    /// <param name="instance">A generic abstract Poco implemented by this one.</param>
+    /// <param name="index">The index of the generic argument.</param>
+    /// <returns>The declared generic argument.</returns>
+    IPocoType GetDeclaredGenericArgument( IAbstractPocoType instance, int index );
+
+    /// <summary>
     /// Gets the minimal set of <see cref="AbstractTypes"/> (no implementation less abstract poco),
     /// considering inheritance, generic parameter variance based on <see cref="IPocoType.IsSubTypeOf(IPocoType)"/>.
     /// <para>

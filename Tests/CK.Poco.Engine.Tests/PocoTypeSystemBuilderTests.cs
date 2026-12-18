@@ -10,25 +10,25 @@ using static CK.Testing.MonitorTestHelper;
 namespace CK.Poco.Engine.Tests;
 
 [TestFixture]
-public class PocoTypeSystemBuilderTests
+public partial class PocoTypeSystemBuilderTests
 {
     [CKTypeDefiner]
-    public interface INamed : IPoco
+    public partial interface INamed : IPoco
     {
         string Name { get; set; }
     }
 
-    public interface IPerson : INamed
+    public partial interface IPerson : INamed
     {
     }
 
-    public interface IPersonWithAge : IPerson
+    public partial interface IPersonWithAge : IPerson
     {
         int Age { get; set; }
     }
 
     [CKTypeDefiner]
-    public interface INotImplemented : IPoco
+    public partial interface INotImplemented : IPoco
     {
     }
 
@@ -69,12 +69,12 @@ public class PocoTypeSystemBuilderTests
         Util.Invokable( () => builder.RegisterOblivious( TestHelper.Monitor, typeof( DateTime ) ) ).ShouldThrow<InvalidOperationException>();
     }
 
-    public interface IExcludedBase : IPoco
+    public partial interface IExcludedBase : IPoco
     {
     }
 
     [ExcludedCKType]
-    public interface IExcluded : IExcludedBase
+    public partial interface IExcluded : IExcludedBase
     {
     }
 
@@ -87,15 +87,15 @@ public class PocoTypeSystemBuilderTests
             .ShouldThrow<ArgumentException>();
     }
 
-    public interface IFamilyA : IPoco
+    public partial interface IFamilyA : IPoco
     {
     }
 
-    public interface IFamilyB : IPoco
+    public partial interface IFamilyB : IPoco
     {
     }
 
-    public interface IBothFamilies : IFamilyA, IFamilyB
+    public partial interface IBothFamilies : IFamilyA, IFamilyB
     {
     }
 

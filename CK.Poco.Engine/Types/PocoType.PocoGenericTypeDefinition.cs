@@ -1,6 +1,7 @@
 using CK.Core;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 
 namespace CK.Setup;
@@ -21,15 +22,33 @@ public partial class PocoType
         sealed class GenParam : IPocoGenericParameter
         {
             readonly string _name;
-            internal readonly string _typePropName;
+            internal readonly bool _rootNotNull;
             readonly GenericParameterAttributes _attributes;
 
             public GenParam( Type t )
             {
                 Throw.DebugAssert( t.IsGenericTypeParameter );
                 _name = t.Name;
-                _typePropName = $"{t.Name}Type";
+                _rootNotNull = HasNotNullConstraint( t );
                 _attributes = t.GenericParameterAttributes;
+            }
+
+            // The notnull constraint: the compiler's NullableAttribute(1) on the type parameter or, without one, the
+            // NullableContextAttribute(1) of its declaring types.
+            static bool HasNotNullConstraint( Type p )
+            {
+                var a = p.CustomAttributes.FirstOrDefault( a => a.AttributeType.FullName == "System.Runtime.CompilerServices.NullableAttribute" );
+                if( a != null )
+                {
+                    var v = a.ConstructorArguments[0].Value;
+                    return (v is byte b ? b : ((IReadOnlyList<CustomAttributeTypedArgument>)v!)[0].Value is byte first ? first : 0) == 1;
+                }
+                for( var t = p.DeclaringType; t != null; t = t.DeclaringType )
+                {
+                    var c = t.CustomAttributes.FirstOrDefault( a => a.AttributeType.FullName == "System.Runtime.CompilerServices.NullableContextAttribute" );
+                    if( c != null ) return c.ConstructorArguments[0].Value is byte b && b == 1;
+                }
+                return false;
             }
 
             public string Name => _name;
@@ -77,26 +96,21 @@ public partial class PocoType
             var arguments = new (IPocoGenericParameter Parameter, IPocoType Type)[args.Length];
             for( int iP = 0; iP < _parameters.Length; iP++ )
             {
-                GenParam? p = _parameters[iP];
-                var propertyType = instanceType.GetProperty( p._typePropName, BindingFlags.Public | BindingFlags.Static );
-                if( propertyType == null )
+                var p = _parameters[iP];
+                var arg = args[iP];
+                // The shared instance has no declaration of its own: its arguments come from the types alone.
+                var info = new ExtGenericArgumentInfo( arg,
+                                                       ExtNullabilityInfo.ForGenericArgument( arg, p._rootNotNull ),
+                                                       Array.Empty<string?>(),
+                                                       $"generic argument '{p.Name}' of '{instanceType:C}'" );
+                var t = typeSystem.Register( monitor, info );
+                if( t != null )
                 {
-                    monitor.Error( $"Generic interface '{_type:N}' must define " +
-                                   $"'[AutoImplementationClaim] public static {p.Name} {p._typePropName} => default!;' property. " +
-                                   $"This is required for type analysis." );
-                    success = false;
+                    arguments[iP] = (p, t);
                 }
-                if( success )
+                else
                 {
-                    var t = typeSystem.Register( monitor, propertyType! );
-                    if( t != null )
-                    {
-                        arguments[iP] = (p, t);
-                    }
-                    else
-                    {
-                        success = false;
-                    }
+                    success = false;
                 }
             }
             return success ? arguments : null;

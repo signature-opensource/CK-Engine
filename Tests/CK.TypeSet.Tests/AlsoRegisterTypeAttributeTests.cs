@@ -9,17 +9,17 @@ using static CK.Testing.MonitorTestHelper;
 namespace CK.TypeSet.Tests;
 
 [TestFixture]
-public class AlsoRegisterTypeAttributeTests
+public partial class AlsoRegisterTypeAttributeTests
 {
     [AlsoRegisterType<INestedPoco>]
-    public class StartingPoint : IRealObject
+    public partial class StartingPoint : IRealObject
     {
         [AlsoRegisterType<ARealObject, AnEnum>]
-        public interface INestedPoco : IPoco
+        public partial interface INestedPoco : IPoco
         {
         }
 
-        public interface IOtherNestedPoco : IPoco
+        public partial interface IOtherNestedPoco : IPoco
         {
         }
 

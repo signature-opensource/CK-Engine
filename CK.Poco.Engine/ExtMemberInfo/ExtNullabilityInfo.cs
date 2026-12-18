@@ -128,6 +128,78 @@ sealed class ExtNullabilityInfo : IExtNullabilityInfo
         _homogeneous = homogeneous;
     }
 
+    /// <summary>
+    /// The nullability of a generic argument that nothing describes: the root is nullable for a reference type unless
+    /// <paramref name="rootNotNull"/>, every nested reference type is not-null, value types follow the type. These are
+    /// the results that the static property of a generic definition used to give.
+    /// </summary>
+    /// <param name="type">The generic argument.</param>
+    /// <param name="rootNotNull">True when the generic parameter has the notnull constraint.</param>
+    /// <returns>The nullability.</returns>
+    internal static ExtNullabilityInfo ForGenericArgument( Type type, bool rootNotNull )
+    {
+        int index = 0;
+        return Decode( type, default, ref index, rootNotNull ? (byte)1 : (byte)2 );
+    }
+
+    /// <summary>
+    /// Decodes the compiler's nullable flags of a type (the format of its NullableAttribute, as NullabilityInfoContext
+    /// reads it, never compressed), starting at <paramref name="index"/>.
+    /// </summary>
+    /// <param name="type">The type.</param>
+    /// <param name="flags">The flags.</param>
+    /// <param name="index">The index of the first flag of the type, then the index of the flag that follows it.</param>
+    /// <returns>The nullability.</returns>
+    /// <exception cref="ArgumentException">Too few flags, a flag that isn't 0 for a generic value type, or a 0 (oblivious) for a reference type.</exception>
+    internal static ExtNullabilityInfo FromFlags( Type type, ReadOnlySpan<byte> flags, ref int index ) => Decode( type, flags, ref index, 0 );
+
+    // When rootFlag is not 0, no flag is read: the root reference type gets rootFlag, the nested ones are not-null.
+    static ExtNullabilityInfo Decode( Type type, ReadOnlySpan<byte> flags, ref int index, byte rootFlag )
+    {
+        bool isNullable;
+        Type u = type;
+        if( type.IsValueType )
+        {
+            var underlying = Nullable.GetUnderlyingType( type );
+            isNullable = underlying != null;
+            if( underlying != null ) u = underlying;
+            if( u.IsGenericType && rootFlag == 0 && Read( flags, ref index ) != 0 )
+            {
+                throw new ArgumentException( $"The flag of the generic value type '{u:C}' must be 0.", nameof( flags ) );
+            }
+        }
+        else
+        {
+            var f = rootFlag != 0 ? rootFlag : Read( flags, ref index );
+            if( f != 1 && f != 2 ) throw new ArgumentException( $"Invalid flag '{f}' for the reference type '{type:C}'.", nameof( flags ) );
+            isNullable = f == 2;
+        }
+        byte nested = rootFlag != 0 ? (byte)1 : (byte)0;
+        object subTypes;
+        if( u.IsArray )
+        {
+            subTypes = Decode( u.GetElementType()!, flags, ref index, nested );
+        }
+        else if( u.IsGenericType )
+        {
+            var args = u.GetGenericArguments();
+            var a = new IExtNullabilityInfo[args.Length];
+            for( int i = 0; i < args.Length; ++i ) a[i] = Decode( args[i], flags, ref index, nested );
+            subTypes = a;
+        }
+        else
+        {
+            subTypes = Array.Empty<ExtNullabilityInfo>();
+        }
+        return new ExtNullabilityInfo( type, subTypes, isNullable, true, true );
+
+        static byte Read( ReadOnlySpan<byte> flags, ref int index )
+        {
+            if( index >= flags.Length ) throw new ArgumentException( "Too few flags.", nameof( flags ) );
+            return flags[index++];
+        }
+    }
+
     internal ExtNullabilityInfo( Type t, IExtNullabilityInfo a, bool isNullable )
     {
         Throw.DebugAssert( !t.IsValueType && ((t.IsGenericType && t.GenericTypeArguments.Length == 1) || t.IsSZArray) );

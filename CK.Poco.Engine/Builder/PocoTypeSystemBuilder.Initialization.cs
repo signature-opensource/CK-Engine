@@ -153,6 +153,8 @@ public sealed partial class PocoTypeSystemBuilder
         {
             success &= d.InitializeGenericInstanceArguments( this, monitor );
         }
+        // The generic arguments that the families and the abstract Pocos declare ([PocoGenericBase] of their interfaces).
+        if( success ) success = InitializeDeclaredGenericArguments( monitor, allPrimaries, allAbstracts );
         // Now that all IPoco are known, we can initialize the Primary Poco fields.
         var builder = new PocoPropertyBuilder( this );
         for( int i = 0; i < allPrimaries.Length; ++i )
