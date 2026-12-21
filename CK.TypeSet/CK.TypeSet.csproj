@@ -3,8 +3,8 @@
     <TargetFramework>net10.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="CK.TypeCache" Version="36.0.3-0.configurator.2.ci.14" />
+    <PackageReference Include="CK.TypeCache" Version="36.0.3-0.configurator.3" />
     <!-- The closure of the packages of a type set (ResPackageClosure). -->
-    <PackageReference Include="CK.ResourceSpace" Version="36.0.3-0.configurator.2.ci.14" />
+    <PackageReference Include="CK.ResourceSpace" Version="36.0.3-0.configurator.3" />
   </ItemGroup>
 </Project>
