@@ -50,14 +50,22 @@ or the group), parents first:
   [CK.ResourceSpace](https://github.com/signature-opensource/CK-ResourceSpace/blob/stable/CK.ResourceSpace/README.md):
   the required relations, forward only; a reference to a type that is not an `IResourceGroup` is ignored).
 - **Its roots** are the packages of its `Types`, plus the roots of the sets below it (they propagate upward: a package
-  that a set roots is in its parent).
-- **A set that nothing restricts** (no own roots) keeps the whole playground: all the packages of its parent, the
+  that a set roots is in its parent). Its **soft roots** are its configurable roots (its `DeclaredKeys`, of its
+  `RootSectionKind`: the declared features of a client and the options that they enable, resolved among the
+  configurable types of the group) and the packages of its `Assemblies` (the `"*, Assembly"` of its `Types`: the types
+  of the assembly in the spaces of its configurable roots, `IConfigurableTypeAttribute.Space` and the space kinds that it
+  extends). An excluded soft root is not a root (the engine of the level reports an excluded declared one); an option is
+  a root only with its owner.
+- **A set that nothing restricts** (no packages nor `"*, Assembly"` in its `Types`: its configurable roots don't
+  restrict it) keeps the whole playground: all the packages of its parent, the
   optional ones too. The App's set (the group) is the types of its packages (see [Packages](#packages): every Model
   reached from the heads when it writes none); the sets restrict it, the engines run on it. The optionality of a package (`ICachedType.IsOptional`, the
   `IOptionalResourceGroupAttribute`) doesn't select the members of a set: the engines that process a set apply it (the
   ResourceSpace keeps an optional package only when something requires it), so that an assembly can offer more than what
   an application eventually uses while keeping the unused code out.
-- **Its other types** are the ones of its parent minus its `ExcludedTypes`.
+- **Its other types** are the ones of its parent minus its `ExcludedTypes`. A set with configurable roots (a client) has
+  only its written types that are not packages (and the ones of the sets below it): the services and the real objects of
+  its parent are not its own.
 - The `[AlsoRegisterType]` closure of its members applies last: it cannot bring back a type excluded by the set, one
   of its ancestors or the BinPath (an error). Then their `[OptionalAlsoRegisterType]`, as for the BinPath: an excluded
   target is not added.
@@ -74,7 +82,8 @@ them, which checks them (`ResPackageClosure` receives this decision as a predica
 The types drive: a set is given by types. `BinPathTypeGroup.ConfigurableTypes` are the configurable types of the group
 (`ICachedType.TryGetConfigurableType`, see the `IConfigurableTypeAttribute` of CK.Abstractions: a configurable
 package, a configurable real object or a configurable singleton): their configuration name is the key of their section,
-an alias of the type in the configuration only, that never brings the type in a set. An invalid declaration is an error
+an alias of the type in the configuration only, that never brings the type in the group. Below the App, a set may make a
+declared configurable package a root (its `DeclaredKeys`: the features of a client). An invalid declaration is an error
 of the group (logged once by the type cache). The uniqueness of the name of a configurable package is checked in its
 scope (a party, a client, the section of an owner...) by the engine of the model that defines the scopes; the names of
 the configurable real objects and singletons are unique in the set (`ConfigurableTypes.TryCollect` of
