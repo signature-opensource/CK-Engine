@@ -117,6 +117,12 @@ public class ClientSetTests
         client = Client( ("Web", false), ("Unknown", true) );
         client.Types.Add( typeof( PlainPackage ) );
         Members( client ).ShouldBe( [typeof( PlainPackage )] );
+
+        // An excluded declared feature is not a root (the engine of the client reports it, with its configuration path).
+        client = Client( ("Web", true) );
+        client.Types.Add( typeof( PlainPackage ) );
+        client.ExcludedTypes.Add( typeof( WebFeature ) );
+        Members( client ).ShouldBe( [typeof( PlainPackage )] );
     }
 
     [Test]
@@ -136,6 +142,10 @@ public class ClientSetTests
         var client = Client( ("Web", true) );
         client.Assemblies.Add( assembly );
         Members( client ).ShouldBe( [typeof( WebPage ), typeof( WebFeature ), typeof( CacheOption )], ignoreOrder: true );
+
+        // A type of a glob can be excluded.
+        client.ExcludedTypes.Add( typeof( WebPage ) );
+        Members( client ).ShouldBe( [typeof( WebFeature ), typeof( CacheOption )], ignoreOrder: true );
 
         // Without a feature of the space, the glob brings nothing (a warning) and still restricts the set.
         client = Client( ("Other", true) );

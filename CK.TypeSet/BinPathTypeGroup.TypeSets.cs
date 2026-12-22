@@ -42,19 +42,22 @@ public sealed partial class BinPathTypeGroup
             foreach( var (k, v) in s.DeclaredKeys.OrderBy( kv => kv.Key, StringComparer.OrdinalIgnoreCase ) ) hasher.Append( v ? "=" : "!" ).Append( k );
         }
         bool success = true;
-        // The own roots (from the Types and their "*, Assembly": they restrict the set), the configurable roots, the
-        // written types that are not packages and the excluded types of each set (an excluded type excludes everything
-        // that is it: see TypeExclusion).
+        // The own roots (the packages of the Types: they restrict the set, an excluded one is an error), the soft roots
+        // (the configurable roots and the packages of the "*, Assembly" of the Types, that restrict it too: an excluded one
+        // is not a root, the engine of the level reports an excluded declared one), the written types that are not packages
+        // and the excluded types of each set (an excluded type excludes everything that is it: see TypeExclusion).
         var ownRoots = new Dictionary<TypeSetConfiguration, HashSet<ICachedType>>();
         var restricted = new HashSet<TypeSetConfiguration>();
-        var configurableRoots = new Dictionary<TypeSetConfiguration, HashSet<ICachedType>>();
+        var softRoots = new Dictionary<TypeSetConfiguration, HashSet<ICachedType>>();
+        // The owner of each option that is a configurable root: an option is a root only when its owner is a candidate.
+        var optionOwners = new Dictionary<ICachedType, ICachedType>();
         var ownWritten = new Dictionary<TypeSetConfiguration, HashSet<ICachedType>>();
         var excluded = new Dictionary<TypeSetConfiguration, List<Type>>();
         foreach( var s in c.TypeSets )
         {
             var written = s.Types.Select( typeCache.Get ).ToList();
             var roots = new HashSet<ICachedType>( written.Where( IsPackage ) );
-            var configurables = GetConfigurableRoots( monitor, s, configurableTypes, out var spaces );
+            var configurables = GetConfigurableRoots( monitor, s, configurableTypes, optionOwners, out var spaces );
             foreach( var a in s.Assemblies.Order( StringComparer.OrdinalIgnoreCase ) )
             {
                 // The types of the assembly that are in the spaces of the configurable roots (all their space kinds).
@@ -66,24 +69,25 @@ public sealed partial class BinPathTypeGroup
                 {
                     monitor.Warn( $"\"*, {a}\" of {s} brings no type: the assembly has no type in the spaces of its declared features ({(spaces.Count == 0 ? "none" : spaces.Select( k => k.Name ).Order( StringComparer.Ordinal ).Concatenate())})." );
                 }
-                roots.UnionWith( inSpaces.Where( IsPackage ) );
+                configurables.UnionWith( inSpaces.Where( IsPackage ) );
                 written.AddRange( inSpaces.Where( t => !IsPackage( t ) ) );
             }
             if( s.Types.Any( t => IsPackage( typeCache.Get( t ) ) ) || s.Assemblies.Count > 0 ) restricted.Add( s );
             ownRoots.Add( s, roots );
-            configurableRoots.Add( s, configurables );
+            softRoots.Add( s, configurables );
             ownWritten.Add( s, new HashSet<ICachedType>( written.Where( t => !IsPackage( t ) ) ) );
             excluded.Add( s, [.. s.ExcludedTypes] );
         }
         // The roots and the written types propagate upward.
-        var allRoots = ownRoots.ToDictionary( kv => kv.Key, kv => new HashSet<ICachedType>( kv.Value.Concat( configurableRoots[kv.Key] ) ) );
+        var allRoots = ownRoots.ToDictionary( kv => kv.Key, kv => new HashSet<ICachedType>( kv.Value ) );
+        var allSoftRoots = softRoots.ToDictionary( kv => kv.Key, kv => new HashSet<ICachedType>( kv.Value ) );
         var allWritten = ownWritten.ToDictionary( kv => kv.Key, kv => new HashSet<ICachedType>( kv.Value ) );
         foreach( var s in c.TypeSets )
         {
             for( var p = FindParent( c, s ); p != null; p = FindParent( c, p ) )
             {
                 allRoots[p].UnionWith( ownRoots[s] );
-                allRoots[p].UnionWith( configurableRoots[s] );
+                allSoftRoots[p].UnionWith( softRoots[s] );
                 allWritten[p].UnionWith( ownWritten[s] );
             }
         }
@@ -110,6 +114,8 @@ public sealed partial class BinPathTypeGroup
                 rootsOk = false;
             }
             if( !rootsOk ) return null;
+            roots = new HashSet<ICachedType>( roots.Concat( allSoftRoots[s].Where( r => candidates.Contains( r )
+                                                                                      && (!optionOwners.TryGetValue( r, out var owner ) || candidates.Contains( owner )) ) ) );
             // A set that nothing restricts (no own roots from its Types) keeps the whole playground: all its candidates
             // are roots, the optional ones too. The optionality acts in a restricted set only.
             if( !restricted.Contains( s ) )
@@ -196,7 +202,11 @@ public sealed partial class BinPathTypeGroup
     // packages of its RootSectionKind declared true (by their section key) and their options declared true, or opt-out and
     // not declared false (as the run time selects them). The spaces are the ones of the declared packages
     // (IConfigurableTypeAttribute.Space) with the space kinds that they extend.
-    static HashSet<ICachedType> GetConfigurableRoots( IActivityMonitor monitor, TypeSetConfiguration s, IReadOnlyList<ICachedType> configurableTypes, out HashSet<Type> spaces )
+    static HashSet<ICachedType> GetConfigurableRoots( IActivityMonitor monitor,
+                                                      TypeSetConfiguration s,
+                                                      IReadOnlyList<ICachedType> configurableTypes,
+                                                      Dictionary<ICachedType, ICachedType> optionOwners,
+                                                      out HashSet<Type> spaces )
     {
         var roots = new HashSet<ICachedType>();
         spaces = new HashSet<Type>();
@@ -220,7 +230,11 @@ public sealed partial class BinPathTypeGroup
             foreach( var (o, oa) in all )
             {
                 if( oa is not IConfigurableOptionAttribute option || !IsOptionOf( o.Type, t.Type ) ) continue;
-                if( s.DeclaredKeys.TryGetValue( $"{a.SectionKey}:{oa.Name}", out var on ) ? on : option.OptOut ) roots.Add( o );
+                if( s.DeclaredKeys.TryGetValue( $"{a.SectionKey}:{oa.Name}", out var on ) ? on : option.OptOut )
+                {
+                    roots.Add( o );
+                    optionOwners[o] = t;
+                }
             }
         }
         return roots;
