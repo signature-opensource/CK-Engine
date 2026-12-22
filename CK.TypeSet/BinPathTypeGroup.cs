@@ -355,6 +355,8 @@ public sealed partial class BinPathTypeGroup
                 if( !t.TryGetConfigurableType( monitor, out var configurable ) ) success = false;
                 else if( configurable != null ) configurableTypes.Add( t );
             }
+            // The space rule: a type of a space includes only types of its spaces.
+            if( !CheckSpaces( monitor, types.AllTypes ) ) success = false;
             var typeSets = ComputeTypeSets( monitor, typeCache, c, types.AllTypes, hasher );
             if( typeSets == null )
             {

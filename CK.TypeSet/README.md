@@ -80,6 +80,17 @@ scope (a party, a client, the section of an owner...) by the engine of the model
 the configurable real objects and singletons are unique in the set (`ConfigurableTypes.TryCollect` of
 CK.Engine.Configuration). This list is what a configuration tool can offer to choose from.
 
+## Spaces
+
+A space groups the types that a feature is about: a type is in a space when one of its own attributes implements a
+space kind (an interface that extends `ISpaceKindAttribute` of CK.Abstractions, given by `GetSpaceKinds()` of
+CK.TypeCache). A space kind that extends another one is in it (the Angular space is in the TypeScript one).
+
+The group checks the space rule (`CheckSpaces`): a type of a space that strongly includes a type of another space must
+be in that space too. The strong inclusions are its `AlsoRegisterTypes` and its required `[Requires]`, `[Children]`
+and `[Package]` (read by `ResPackageRelationReader`). A type in no space includes what it wants. A TypeScript package
+that requires an Angular package is an error that names the missing space kind: it must be an Angular package.
+
 ## Exclusion
 
 An exclusion follows the **Liskov substitution principle**: an instance of a specialization is an instance of its base,
