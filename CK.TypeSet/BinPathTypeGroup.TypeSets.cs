@@ -18,8 +18,9 @@ public sealed partial class BinPathTypeGroup
     //   their enabled options), plus the ones of its descendants (the roots propagate upward); a set without own roots
     //   from its Types (that nothing restricts) has all the packages of its parent, the optional ones too (the
     //   playground): the configurable roots don't restrict it;
-    // - its other types are its written types that are not packages (and the ones of its descendants), nothing else of
-    //   its parent: the services and the real objects of the parent are not its own;
+    // - its other types are the ones of its parent minus the excluded ones; a set with configurable roots (a client: its
+    //   RootSectionKind) has only its written types that are not packages (and the ones of its descendants): the
+    //   services and the real objects of its parent are not its own;
     // - the [AlsoRegisterType] closure of the members applies last (an excluded required target is an error).
     // Returns null on error.
     static IReadOnlyDictionary<string, IReadOnlySet<ICachedType>>? ComputeTypeSets( IActivityMonitor monitor,
@@ -132,8 +133,10 @@ public sealed partial class BinPathTypeGroup
                 monitor.Error( $"Unable to compute the packages of {s}." );
                 return null;
             }
-            // Its other types: its written ones (and the ones of its descendants), not the ones of its parent.
-            var members = new HashSet<ICachedType>( allWritten[s].Where( t => parentMembers.Contains( t ) && ex.FindExcluder( t.Type ) == null ) );
+            // Its other types: the ones of its parent; for a set with configurable roots (a client), its written ones (and
+            // the ones of its descendants) only.
+            var others = s.RootSectionKind != null ? allWritten[s].Where( parentMembers.Contains ) : parentMembers.Where( t => !IsPackage( t ) );
+            var members = new HashSet<ICachedType>( others.Where( t => ex.FindExcluder( t.Type ) == null ) );
             members.UnionWith( closure );
             // The [AlsoRegisterType] cannot bring back a type excluded by this set, its ancestors or the BinPath.
             var alsoTypes = members.GetRegisterAlsoTypesClosure();

@@ -34,15 +34,14 @@ public class TypeSetTests
     }
 
     [Test]
-    public void a_set_is_its_written_types_plus_the_AlsoRegisterType_of_its_members_not_the_other_types_of_its_parent()
+    public void a_set_is_the_types_of_the_BinPath_minus_its_excluded_types_plus_the_AlsoRegisterType_of_its_members()
     {
         var configuration = new EngineConfiguration();
         configuration.FirstBinPath.Types.Add( typeof( RootObject ) );
         configuration.FirstBinPath.Types.Add( typeof( OtherObject ) );
         configuration.FirstBinPath.Types.Add( typeof( WithAlso ) );
         var party = new TypeSetConfiguration( "$Party" );
-        party.Types.Add( typeof( RootObject ) );
-        party.Types.Add( typeof( WithAlso ) );
+        party.ExcludedTypes.Add( typeof( OtherObject ) );
         configuration.FirstBinPath.AddTypeSet( party );
 
         var result = BinPathTypeGroup.Run( TestHelper.Monitor, configuration ).ShouldNotBeNull();
@@ -59,8 +58,6 @@ public class TypeSetTests
         configuration.FirstBinPath.Types.Add( typeof( RootObject ) );
         configuration.FirstBinPath.Types.Add( typeof( WithAlso ) );
         var party = new TypeSetConfiguration( "$Party" );
-        party.Types.Add( typeof( RootObject ) );
-        party.Types.Add( typeof( WithAlso ) );
         party.ExcludedTypes.Add( typeof( AlsoRegistered ) );
         configuration.FirstBinPath.AddTypeSet( party );
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
@@ -108,7 +105,6 @@ public class TypeSetTests
         var configuration = new EngineConfiguration();
         configuration.FirstBinPath.Types.Add( typeof( WithOptionalAlso ) );
         var party = new TypeSetConfiguration( "$Party" );
-        party.Types.Add( typeof( WithOptionalAlso ) );
         party.ExcludedTypes.Add( typeof( OptionalTarget ) );
         configuration.FirstBinPath.AddTypeSet( party );
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
@@ -150,9 +146,6 @@ public class TypeSetTests
         configuration.FirstBinPath.Types.Add( typeof( OtherObject ) );
         configuration.FirstBinPath.Types.Add( typeof( UserRepository ) );
         var party = new TypeSetConfiguration( "$Party" );
-        party.Types.Add( typeof( OtherObject ) );
-        party.Types.Add( typeof( UserRepository ) );
-        party.Types.Add( typeof( SpecializedObject ) );
         party.ExcludedTypes.Add( typeof( RootObject ) );
         configuration.FirstBinPath.AddTypeSet( party );
         var g = BinPathTypeGroup.Run( TestHelper.Monitor, configuration ).ShouldNotBeNull().Groups.ShouldHaveSingleItem();
@@ -177,8 +170,8 @@ public class TypeSetTests
         result.Success.ShouldBeTrue();
         var g = result.Groups.ShouldHaveSingleItem();
         g.ConfiguredTypes.AllTypes.Select( cT => cT.Type ).ShouldBe( [typeof( RootObject ), typeof( AddedBySet )], ignoreOrder: true );
-        g.TypeSets["MiniApp"].Select( cT => cT.Type ).ShouldBe( [typeof( AddedBySet )] );
-        g.TypeSets["Other"].ShouldBeEmpty( "The types propagate upward (to the BinPath, to a parent set), never to a sibling set." );
+        g.TypeSets["MiniApp"].Select( cT => cT.Type ).ShouldBe( [typeof( RootObject ), typeof( AddedBySet )], ignoreOrder: true );
+        g.TypeSets["Other"].Count.ShouldBe( 2, "The inclusion propagates upward: the other sets have it too." );
     }
 
     [Test]
