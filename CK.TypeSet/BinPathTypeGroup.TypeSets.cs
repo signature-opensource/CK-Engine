@@ -13,16 +13,20 @@ public sealed partial class BinPathTypeGroup
 {
     // The named sets of a group (see TypeSetConfiguration), computed parents first:
     // - the packages (the concrete IResourceGroup) are the closure of the roots among the packages of the parent minus
-    //   the excluded ones; the roots are the packages of the Types of the set, plus the ones of its
-    //   descendants (the roots propagate upward); a set without own roots (that nothing restricts) has all the
-    //   packages of its parent, the optional ones too (the playground);
-    // - the other types are the ones of the parent minus the excluded ones;
-    // - the [AlsoRegisterType] closure of the members applies last (it ignores any exclusion).
+    //   the excluded ones; the roots are the packages of the Types of the set, the packages of its "*, Assembly" that
+    //   are in the spaces of its configurable roots, its configurable roots (its declared keys: a client's features and
+    //   their enabled options), plus the ones of its descendants (the roots propagate upward); a set without own roots
+    //   from its Types (that nothing restricts) has all the packages of its parent, the optional ones too (the
+    //   playground): the configurable roots don't restrict it;
+    // - its other types are its written types that are not packages (and the ones of its descendants), nothing else of
+    //   its parent: the services and the real objects of the parent are not its own;
+    // - the [AlsoRegisterType] closure of the members applies last (an excluded required target is an error).
     // Returns null on error.
     static IReadOnlyDictionary<string, IReadOnlySet<ICachedType>>? ComputeTypeSets( IActivityMonitor monitor,
                                                                                    GlobalTypeCache typeCache,
                                                                                    BinPathConfiguration c,
                                                                                    IReadOnlySet<ICachedType> groupTypes,
+                                                                                   IReadOnlyList<ICachedType> configurableTypes,
                                                                                    IncrementalHash hasher )
     {
         if( c.TypeSets.Count == 0 ) return ImmutableDictionary<string, IReadOnlySet<ICachedType>>.Empty;
@@ -32,23 +36,54 @@ public sealed partial class BinPathTypeGroup
             hasher.Append( "TypeSet:" ).Append( s.Name ).Append( "/" ).Append( s.Parent ?? "" );
             foreach( var t in s.ExcludedTypes.Select( t => t.ToCSharpName() ).Order( StringComparer.Ordinal ) ) hasher.Append( "-" ).Append( t );
             foreach( var t in s.Types.Select( t => t.ToCSharpName() ).Order( StringComparer.Ordinal ) ) hasher.Append( "+" ).Append( t );
+            foreach( var a in s.Assemblies.Order( StringComparer.OrdinalIgnoreCase ) ) hasher.Append( "*" ).Append( a );
+            if( s.RootSectionKind != null ) hasher.Append( "@" ).Append( s.RootSectionKind );
+            foreach( var (k, v) in s.DeclaredKeys.OrderBy( kv => kv.Key, StringComparer.OrdinalIgnoreCase ) ) hasher.Append( v ? "=" : "!" ).Append( k );
         }
-        // The own roots and the excluded types of each set (an excluded type excludes everything that is it: see TypeExclusion).
+        bool success = true;
+        // The own roots (from the Types and their "*, Assembly": they restrict the set), the configurable roots, the
+        // written types that are not packages and the excluded types of each set (an excluded type excludes everything
+        // that is it: see TypeExclusion).
         var ownRoots = new Dictionary<TypeSetConfiguration, HashSet<ICachedType>>();
+        var restricted = new HashSet<TypeSetConfiguration>();
+        var configurableRoots = new Dictionary<TypeSetConfiguration, HashSet<ICachedType>>();
+        var ownWritten = new Dictionary<TypeSetConfiguration, HashSet<ICachedType>>();
         var excluded = new Dictionary<TypeSetConfiguration, List<Type>>();
         foreach( var s in c.TypeSets )
         {
-            ownRoots.Add( s, new HashSet<ICachedType>( s.Types.Select( typeCache.Get ).Where( IsPackage ) ) );
+            var written = s.Types.Select( typeCache.Get ).ToList();
+            var roots = new HashSet<ICachedType>( written.Where( IsPackage ) );
+            var configurables = GetConfigurableRoots( monitor, s, configurableTypes, out var spaces );
+            foreach( var a in s.Assemblies.Order( StringComparer.OrdinalIgnoreCase ) )
+            {
+                // The types of the assembly that are in the spaces of the configurable roots (all their space kinds).
+                var inSpaces = groupTypes.Where( t => t.Assembly.Name.Equals( a, StringComparison.OrdinalIgnoreCase )
+                                                      && t.GetSpaceKinds() is { Count: > 0 } kinds
+                                                      && kinds.All( spaces.Contains ) )
+                                         .ToList();
+                if( inSpaces.Count == 0 )
+                {
+                    monitor.Warn( $"\"*, {a}\" of {s} brings no type: the assembly has no type in the spaces of its declared features ({(spaces.Count == 0 ? "none" : spaces.Select( k => k.Name ).Order( StringComparer.Ordinal ).Concatenate())})." );
+                }
+                roots.UnionWith( inSpaces.Where( IsPackage ) );
+                written.AddRange( inSpaces.Where( t => !IsPackage( t ) ) );
+            }
+            if( s.Types.Any( t => IsPackage( typeCache.Get( t ) ) ) || s.Assemblies.Count > 0 ) restricted.Add( s );
+            ownRoots.Add( s, roots );
+            configurableRoots.Add( s, configurables );
+            ownWritten.Add( s, new HashSet<ICachedType>( written.Where( t => !IsPackage( t ) ) ) );
             excluded.Add( s, [.. s.ExcludedTypes] );
         }
-        bool success = true;
-        // The roots propagate upward.
-        var allRoots = ownRoots.ToDictionary( kv => kv.Key, kv => new HashSet<ICachedType>( kv.Value ) );
+        // The roots and the written types propagate upward.
+        var allRoots = ownRoots.ToDictionary( kv => kv.Key, kv => new HashSet<ICachedType>( kv.Value.Concat( configurableRoots[kv.Key] ) ) );
+        var allWritten = ownWritten.ToDictionary( kv => kv.Key, kv => new HashSet<ICachedType>( kv.Value ) );
         foreach( var s in c.TypeSets )
         {
             for( var p = FindParent( c, s ); p != null; p = FindParent( c, p ) )
             {
                 allRoots[p].UnionWith( ownRoots[s] );
+                allRoots[p].UnionWith( configurableRoots[s] );
+                allWritten[p].UnionWith( ownWritten[s] );
             }
         }
         var result = new Dictionary<string, IReadOnlySet<ICachedType>>( StringComparer.OrdinalIgnoreCase );
@@ -74,9 +109,9 @@ public sealed partial class BinPathTypeGroup
                 rootsOk = false;
             }
             if( !rootsOk ) return null;
-            // A set that nothing restricts (no own roots) keeps the whole playground: all its candidates are roots,
-            // the optional ones too. The optionality acts in a restricted set only.
-            if( ownRoots[s].Count == 0 )
+            // A set that nothing restricts (no own roots from its Types) keeps the whole playground: all its candidates
+            // are roots, the optional ones too. The optionality acts in a restricted set only.
+            if( !restricted.Contains( s ) )
             {
                 roots = candidates;
             }
@@ -97,7 +132,8 @@ public sealed partial class BinPathTypeGroup
                 monitor.Error( $"Unable to compute the packages of {s}." );
                 return null;
             }
-            var members = new HashSet<ICachedType>( parentMembers.Where( t => !IsPackage( t ) && ex.FindExcluder( t.Type ) == null ) );
+            // Its other types: its written ones (and the ones of its descendants), not the ones of its parent.
+            var members = new HashSet<ICachedType>( allWritten[s].Where( t => parentMembers.Contains( t ) && ex.FindExcluder( t.Type ) == null ) );
             members.UnionWith( closure );
             // The [AlsoRegisterType] cannot bring back a type excluded by this set, its ancestors or the BinPath.
             var alsoTypes = members.GetRegisterAlsoTypesClosure();
@@ -152,6 +188,53 @@ public sealed partial class BinPathTypeGroup
     }
 
     static TypeSetConfiguration? FindParent( BinPathConfiguration c, TypeSetConfiguration s ) => s.Parent != null ? c.FindTypeSet( s.Parent ) : null;
+
+    // The configurable roots of a set (its declared keys, see TypeSetConfiguration.DeclaredKeys): the configurable
+    // packages of its RootSectionKind declared true (by their section key) and their options declared true, or opt-out and
+    // not declared false (as the run time selects them). The spaces are the ones of the declared packages
+    // (IConfigurableTypeAttribute.Space) with the space kinds that they extend.
+    static HashSet<ICachedType> GetConfigurableRoots( IActivityMonitor monitor, TypeSetConfiguration s, IReadOnlyList<ICachedType> configurableTypes, out HashSet<Type> spaces )
+    {
+        var roots = new HashSet<ICachedType>();
+        spaces = new HashSet<Type>();
+        if( s.RootSectionKind == null ) return roots;
+        var all = configurableTypes.Select( t => (Type: t, Attribute: Configurable( monitor, t )) ).Where( x => x.Attribute is IConfigurablePackageAttribute ).ToList();
+        foreach( var (t, a) in all )
+        {
+            if( a is IConfigurableOptionAttribute
+                || a.ParentSectionKind != s.RootSectionKind
+                || !s.DeclaredKeys.TryGetValue( a.SectionKey, out var declared )
+                || !declared )
+            {
+                continue;
+            }
+            roots.Add( t );
+            if( a.Space is Type space && CachedTypeExtensions.IsSpaceKind( space ) )
+            {
+                spaces.Add( space );
+                spaces.UnionWith( space.GetInterfaces().Where( CachedTypeExtensions.IsSpaceKind ) );
+            }
+            foreach( var (o, oa) in all )
+            {
+                if( oa is not IConfigurableOptionAttribute option || !IsOptionOf( o.Type, t.Type ) ) continue;
+                if( s.DeclaredKeys.TryGetValue( $"{a.SectionKey}:{oa.Name}", out var on ) ? on : option.OptOut ) roots.Add( o );
+            }
+        }
+        return roots;
+
+        // The configurable types of the group are valid (TryGetConfigurableType succeeded for them, it is memorized).
+        static IConfigurableTypeAttribute Configurable( IActivityMonitor monitor, ICachedType t )
+        {
+            t.TryGetConfigurableType( monitor, out var a );
+            return a!;
+        }
+
+        // An option of an owner: it implements IConfigurableOption<TOwner> for a base of the owner.
+        static bool IsOptionOf( Type option, Type owner ) => option.GetInterfaces()
+                                                                   .Any( i => i.IsGenericType
+                                                                              && i.GetGenericTypeDefinition() == typeof( IConfigurableOption<> )
+                                                                              && i.GetGenericArguments()[0].IsAssignableFrom( owner ) );
+    }
 
     /// <summary>
     /// Gets whether a type is a package: a concrete <see cref="IResourceGroup"/> (the members of a set that its

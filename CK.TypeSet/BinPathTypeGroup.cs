@@ -357,7 +357,7 @@ public sealed partial class BinPathTypeGroup
             }
             // The space rule: a type of a space includes only types of its spaces.
             if( !CheckSpaces( monitor, types.AllTypes ) ) success = false;
-            var typeSets = ComputeTypeSets( monitor, typeCache, c, types.AllTypes, hasher );
+            var typeSets = ComputeTypeSets( monitor, typeCache, c, types.AllTypes, configurableTypes, hasher );
             if( typeSets == null )
             {
                 success = false;
