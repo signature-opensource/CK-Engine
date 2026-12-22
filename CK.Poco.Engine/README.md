@@ -34,15 +34,18 @@ In a run of the engine ([CK.Engine.Core](../CK.Engine.Core/README.md)), the type
 App:
 
 - The engine returns the initialized `PocoTypeSystemBuilder` of each App.
-- Every action that takes it registers types before the lock. `RegisterPocoTypeAttributeImpl` is one: the
-  implementation of `[RegisterPocoType( typeof( T ) )]` (CK.Abstractions) and of its specializations, it registers `T`
-  in the Apps that contain the decorated type.
-- `PocoTypeSystemHandler`, a handler of the host, locks it when every action that takes the builder has been called:
-  its `IPocoTypeSystem` is the product that the code generators take.
+- Every action that takes it registers types before the lock.
+- `PocoTypeSystemHandler`, a handler of the host, is one: it registers the `[AlsoRegisterType]` targets of the types of
+  the App (CK.Abstractions, and the `[OptionalAlsoRegisterType]` targets that the App contains) that can be Poco types
+  (`PocoTypeSystemBuilder.IsPocoCandidate`: an enum, a record, a collection, a basic type, an IPoco). This is how a
+  type that no IPoco reaches becomes a Poco type (`[AlsoRegisterType<UserMessageLevel>]`); the services and the real
+  objects are not concerned.
+- `PocoTypeSystemHandler` locks it when every action that takes the builder has been called: its `IPocoTypeSystem` is
+  the product that the code generators take.
 
 ```csharp
 [ReaDI]
-public void Register( IActivityMonitor monitor, AppGenContext app, PocoTypeSystemBuilder builder )
+public void RegisterAlsoTypes( IActivityMonitor monitor, AppGenContext app, PocoTypeSystemBuilder builder )
 
 [ReaDI]
 public IPocoTypeSystem Lock( IActivityMonitor monitor, AppGenContext app, Closed<PocoTypeSystemBuilder> builder )

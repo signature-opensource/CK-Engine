@@ -15,7 +15,19 @@ namespace CK.Poco.Engine.Tests;
 [TestFixture]
 public partial class PocoTypeSystemHandlerTests
 {
-    [RegisterPocoType( typeof( List<int> ) )]
+    public enum Level { None, Some }
+
+    public record struct Rec( int A, string B );
+
+    public record struct OptionalRec( int A );
+
+    public record struct ExcludedOptionalRec( int A );
+
+    // A service is not a Poco type: it is not registered (and this is not an error).
+    public sealed class SomeService : IAutoService { }
+
+    [AlsoRegisterType<List<int>, Level, Rec, SomeService>]
+    [OptionalAlsoRegisterType<OptionalRec, ExcludedOptionalRec>]
     public partial interface IThing : IPoco
     {
         string Name { get; set; }
@@ -44,10 +56,11 @@ public partial class PocoTypeSystemHandlerTests
     }
 
     [Test]
-    public async Task a_RegisterPocoType_is_registered_before_the_lock_Async()
+    public async Task the_Poco_types_of_AlsoRegisterType_are_registered_before_the_lock_Async()
     {
         var configuration = new EngineConfiguration();
         configuration.FirstBinPath.Types.Add( typeof( IThing ) );
+        configuration.FirstBinPath.ExcludedTypes.Add( typeof( ExcludedOptionalRec ) );
         var groups = BinPathTypeGroup.Run( TestHelper.Monitor, configuration ).ShouldNotBeNull();
         groups.Success.ShouldBeTrue();
 
@@ -65,9 +78,14 @@ public partial class PocoTypeSystemHandlerTests
         var typeSystem = host.TypeSystem.ShouldNotBeNull();
         typeSystem.FindByType<IPrimaryPocoType>( typeof( IThing ) ).ShouldNotBeNull();
         typeSystem.FindByType( typeof( List<int> ) ).ShouldNotBeNull();
+        typeSystem.FindByType( typeof( Level ) ).ShouldNotBeNull();
+        typeSystem.FindByType( typeof( Rec ) ).ShouldNotBeNull();
+        typeSystem.FindByType( typeof( OptionalRec ) ).ShouldNotBeNull();
+        typeSystem.FindByType( typeof( ExcludedOptionalRec ) ).ShouldBeNull();
+        typeSystem.FindByType( typeof( SomeService ) ).ShouldBeNull();
         // The registration is called before the lock, the reader after it.
         var calls = readi.Calls.Select( c => c.Trim() ).ToList();
-        var register = calls.FindIndex( c => c.Contains( "RegisterPocoType" ) );
+        var register = calls.FindIndex( c => c.Contains( "PocoTypeSystemHandler.RegisterAlsoTypes" ) );
         var lockCall = calls.FindIndex( c => c.Contains( "PocoTypeSystemHandler.Lock" ) );
         var read = calls.FindIndex( c => c.Contains( "Host.Read" ) );
         register.ShouldBeGreaterThan( -1 );

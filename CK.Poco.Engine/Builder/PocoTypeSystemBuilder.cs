@@ -216,6 +216,41 @@ public sealed partial class PocoTypeSystemBuilder : IPocoTypeSystemBuilder
         }
     }
 
+    /// <summary>
+    /// Gets whether a type can be a Poco type, by its kind only (without logging): a value type (an enum, a record, a
+    /// value tuple, a basic value type), an array, a list, set or dictionary (or their read-only interfaces), an
+    /// <see cref="IPoco"/> interface, or a basic reference type (<c>object</c>, <c>string</c>, <see cref="MCString"/>,
+    /// <see cref="CodeString"/>, <see cref="ExtendedCultureInfo"/>, <see cref="NormalizedCultureInfo"/>). A candidate may
+    /// still fail to register (a record with an unsupported field): its registration logs the error.
+    /// <para>
+    /// The other types (the classes and the interfaces of the services and the real objects) are never Poco types: the
+    /// [AlsoRegisterType] targets that are not candidates are not registered (see <c>PocoTypeSystemHandler</c>).
+    /// </para>
+    /// </summary>
+    /// <param name="t">The type.</param>
+    /// <returns>True when the type can be a Poco type.</returns>
+    public static bool IsPocoCandidate( Type t )
+    {
+        if( t.IsByRef || t.IsPointer || t.ContainsGenericParameters ) return false;
+        if( t.IsValueType || t.IsSZArray ) return true;
+        if( t.IsGenericType )
+        {
+            var tGen = t.GetGenericTypeDefinition();
+            return tGen == typeof( List<> ) || tGen == typeof( IList<> )
+                   || tGen == typeof( HashSet<> ) || tGen == typeof( ISet<> )
+                   || tGen == typeof( Dictionary<,> ) || tGen == typeof( IDictionary<,> )
+                   || tGen == typeof( IReadOnlyList<> ) || tGen == typeof( IReadOnlySet<> ) || tGen == typeof( IReadOnlyDictionary<,> )
+                   || (t.IsInterface && typeof( IPoco ).IsAssignableFrom( t ));
+        }
+        if( t.IsInterface ) return typeof( IPoco ).IsAssignableFrom( t );
+        return t == typeof( object )
+               || t == typeof( string )
+               || t == typeof( MCString )
+               || t == typeof( CodeString )
+               || t == typeof( ExtendedCultureInfo )
+               || t == typeof( NormalizedCultureInfo );
+    }
+
     /// <inheritdoc/>
     public IPocoType? RegisterOblivious( IActivityMonitor monitor, Type t ) => Register( monitor, _memberInfoFactory.CreateNullOblivious( t ) );
 
@@ -334,7 +369,7 @@ public sealed partial class PocoTypeSystemBuilder : IPocoTypeSystemBuilder
             return RegBasicRefType( this, _typeCache, typeof( CodeString ), "CodeString", FieldDefaultValue.CodeStringDefault, isReadOnlyCompliant: false, isPolymorphic: false, null );
         }
         //
-        // To avoid a [RegisterPocoType] here, ExtendedCultureInfo triggers a registration of NormalizedCultureInfo.
+        // To avoid an [AlsoRegisterType] here, ExtendedCultureInfo triggers a registration of NormalizedCultureInfo.
         // This is optional but this simplifies life and as IsPolymorphic is structural (it doesn't depend on the type set),
         // this has no impact.
         //
