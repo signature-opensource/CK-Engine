@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\CK.CKonf.Abstractions\CK.CKonf.Abstractions.csproj" />
+    <!-- The types of an App, as the build computes them (BinPathTypeGroup). -->
+    <ProjectReference Include="..\CK.TypeSet\CK.TypeSet.csproj" />
+  </ItemGroup>
+</Project>

@@ -39,7 +39,8 @@ App:
   the App (CK.Abstractions, and the `[OptionalAlsoRegisterType]` targets that the App contains) that can be Poco types
   (`PocoTypeSystemBuilder.IsPocoCandidate`: an enum, a record, a collection, a basic type, an IPoco). This is how a
   type that no IPoco reaches becomes a Poco type (`[AlsoRegisterType<UserMessageLevel>]`); the services and the real
-  objects are not concerned.
+  objects are not concerned. Its static `PocoTypeSystemHandler.RegisterAlsoTypes( monitor, members, builder )` does
+  the same for a set of types, outside a run.
 - `PocoTypeSystemHandler` locks it when every action that takes the builder has been called: its `IPocoTypeSystem` is
   the product that the code generators take.
 

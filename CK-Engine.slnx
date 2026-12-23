@@ -1,10 +1,13 @@
 <Solution>
   <Folder Name="/Tests/">
+    <Project Path="Tests/CK.CKonf.Tests/CK.CKonf.Tests.csproj" />
     <Project Path="Tests/CK.Engine.Core.Tests/CK.Engine.Core.Tests.csproj" />
     <Project Path="Tests/CK.Engine.ReaDI.Tests/CK.Engine.ReaDI.Tests.csproj" />
     <Project Path="Tests/CK.Poco.Engine.Tests/CK.Poco.Engine.Tests.csproj" />
     <Project Path="Tests/CK.TypeSet.Tests/CK.TypeSet.Tests.csproj" />
   </Folder>
+  <Project Path="CK.CKonf.Abstractions/CK.CKonf.Abstractions.csproj" />
+  <Project Path="CK.CKonf/CK.CKonf.csproj" />
   <Project Path="CK.Engine.Core/CK.Engine.Core.csproj" />
   <Project Path="CK.Engine.ReaDI/CK.Engine.ReaDI.csproj" />
   <Project Path="CK.Poco.Engine/CK.Poco.Engine.csproj" />

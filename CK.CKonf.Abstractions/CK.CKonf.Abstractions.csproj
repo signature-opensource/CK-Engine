@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The App's context: its assemblies and its type cache. -->
+    <PackageReference Include="CK.TypeCache" Version="36.0.4-0.configurator.0.ci.10" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The App's context: its Poco type system. -->
+    <ProjectReference Include="..\CK.Poco.Engine\CK.Poco.Engine.csproj" />
+  </ItemGroup>
+</Project>

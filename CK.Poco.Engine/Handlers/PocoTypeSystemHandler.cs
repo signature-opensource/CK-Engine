@@ -26,7 +26,22 @@ public sealed class PocoTypeSystemHandler
     [ReaDI]
     public void RegisterAlsoTypes( IActivityMonitor monitor, AppGenContext app, PocoTypeSystemBuilder builder )
     {
-        var members = app.Group.ConfiguredTypes.AllTypes;
+        RegisterAlsoTypes( monitor, app.Group.ConfiguredTypes.AllTypes, builder );
+    }
+
+    /// <summary>
+    /// Registers the [AlsoRegisterType] targets of a set of types that are Poco types, and their optional targets that the
+    /// set contains (see <see cref="RegisterAlsoTypes(IActivityMonitor, AppGenContext, PocoTypeSystemBuilder)"/>): the
+    /// configurator's host (CK.CKonf) starts the Poco type system of an App as the engine does.
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="members">The types of the App.</param>
+    /// <param name="builder">The Poco type system builder of the App.</param>
+    public static void RegisterAlsoTypes( IActivityMonitor monitor, IReadOnlySet<ICachedType> members, PocoTypeSystemBuilder builder )
+    {
+        Throw.CheckNotNullArgument( monitor );
+        Throw.CheckNotNullArgument( members );
+        Throw.CheckNotNullArgument( builder );
         var done = new HashSet<ICachedType>();
         foreach( var t in members )
         {
