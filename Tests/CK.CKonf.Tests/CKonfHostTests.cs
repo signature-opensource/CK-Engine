@@ -96,6 +96,19 @@ public class CKonfHostTests
     static CachedAssembly Find( AssemblyCache.Result r, string name ) => r.AssemblyCache.Assemblies.Values.Distinct().Single( a => a.Name == name );
 
     [Test]
+    public void a_downstream_analyzer_replaces_a_preview()
+    {
+        var report = new CKonfReport();
+        report.AddPreview( "Commands", "A" );
+        report.AddPreview( "Commands", "B" );
+        report.AddPreview( "Other", "C" );
+        report.RemovePreviews( "Commands" ).ShouldBe( 2 );
+        report.AddPreview( "Commands", "A" );
+        report.Previews.Select( p => (p.Group, p.Text) ).ShouldBe( [("Other", "C"), ("Commands", "A")] );
+        report.RemovePreviews( "None" ).ShouldBe( 0 );
+    }
+
+    [Test]
     public void the_contract_and_the_assemblies_that_reference_it_are_CKonf_engines()
     {
         var r = AnalyzeTestFolder();

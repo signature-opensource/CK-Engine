@@ -105,6 +105,18 @@ public sealed class CKonfReport
         Throw.CheckArgument( "A fix needs a path.", fix == null || path != null );
         _previews.Add( new CKonfPreviewItem( group, text, detail, path, fix, fixArgument ) );
     }
+
+    /// <summary>
+    /// Removes the items of a preview: an analyzer that knows better than an upstream one what the section means once
+    /// compiled replaces its preview (the commands of the frontier of a client are its public ones only).
+    /// </summary>
+    /// <param name="group">The name of the preview.</param>
+    /// <returns>The number of removed items.</returns>
+    public int RemovePreviews( string group )
+    {
+        Throw.CheckNotNullOrWhiteSpaceArgument( group );
+        return _previews.RemoveAll( p => p.Group == group );
+    }
 }
 
 /// <summary>

@@ -63,4 +63,6 @@ edits the configuration: its fixes are data that the configurator applies.
   path), `CKonfReport.RemoveEntryFix` ("RemoveEntry") or `CKonfReport.SetValueFix` ("SetValue": the argument is a JSON
   value);
 - `CKonfReport.AddPreview( group, text, detail, path, fix, fixArgument )`: an item of a named preview
-  (`CKonfPreviewItem`), what the section means once compiled, optionally with a fix.
+  (`CKonfPreviewItem`), what the section means once compiled, optionally with a fix;
+- `CKonfReport.RemovePreviews( group )`: removes the items of a preview, for an analyzer that replaces the preview of an
+  upstream one (the analyzers run in the dependency order of their assemblies: a downstream one knows better).
