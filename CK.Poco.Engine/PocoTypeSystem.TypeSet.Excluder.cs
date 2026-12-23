@@ -100,9 +100,10 @@ sealed partial class PocoTypeSystem
                     {
                         // Allower ensures these.
                         Throw.DebugAssert( "Generic AbstractPoco require all their GenericArguments.", t is not IAbstractPocoType a || a.GenericArguments.All( a => source.Contains( a.Type ) ) );
-                        // The count is the number of primaries: back references are for generic arguments and we don't need
-                        // to track them (as soon as a back reference is excluded, the abstract is excluded).
-                        int primaryCount = abs.PrimaryPocoTypes.Count;
+                        // The count is the number of primaries of the set (the others are never excluded: they never
+                        // decrement it): back references are for generic arguments and we don't need to track them (as soon
+                        // as a back reference is excluded, the abstract is excluded).
+                        int primaryCount = abs.PrimaryPocoTypes.Count( source.Contains );
                         // Allower may have included an abstract without implementations.
                         // Fix this now (Rule 7).
                         if( primaryCount == 0 )
