@@ -52,7 +52,7 @@ sealed partial class PocoTypeSystem
             {
                 foreach( var c in toBeExcluded )
                 {
-                    DoExclude( c, false );
+                    DoExclude( c );
                 }
             }
 
@@ -133,7 +133,7 @@ sealed partial class PocoTypeSystem
 
         }
 
-        internal void DoExclude( IPocoType t, bool isRoot )
+        internal void DoExclude( IPocoType t )
         {
             ref var count = ref _backRefCount[t.Index >> 1];
             if( count == 0 ) return;
@@ -152,7 +152,7 @@ sealed partial class PocoTypeSystem
                 //                               type is a generic argument: exclude it.
                 if( b.Index == -1 || b.Owner is IAbstractPocoType )
                 {
-                    DoExclude( b.Owner, false );
+                    DoExclude( b.Owner );
                 }
                 else
                 {
@@ -165,24 +165,24 @@ sealed partial class PocoTypeSystem
             {
                 case IAbstractPocoType a:
                 {
-                    if( isRoot )
+                    // A primary requires all its abstract types (Rule 11): an excluded abstract (a root, one of its generic
+                    // arguments, the low level filter) excludes its primaries. When it leaves with its last primary, they
+                    // are already excluded.
+                    foreach( var p in a.PrimaryPocoTypes )
                     {
-                        foreach( var p in a.PrimaryPocoTypes )
-                        {
-                            DoExclude( p, false );
-                        }
+                        DoExclude( p );
                     }
                     break;
                 }
 
                 case ISecondaryPocoType secondary:
-                    DoExclude( secondary.PrimaryPocoType, false );
+                    DoExclude( secondary.PrimaryPocoType );
                     break;
                 case IPrimaryPocoType primary:
                 {
                     foreach( var s in primary.SecondaryTypes )
                     {
-                        DoExclude( s, false );
+                        DoExclude( s );
                     }
                     foreach( var abs in primary.AbstractTypes )
                     {
@@ -197,7 +197,7 @@ sealed partial class PocoTypeSystem
                 {
                     foreach( var s in basic.Specializations )
                     {
-                        DoExclude( s, false );
+                        DoExclude( s );
                     }
 
                     break;
@@ -208,7 +208,7 @@ sealed partial class PocoTypeSystem
         void DecrementRefCount( IPocoType t )
         {
             ref var c = ref _backRefCount[t.Index >> 1];
-            if( c == 1 ) DoExclude( t, false );
+            if( c == 1 ) DoExclude( t );
             else --c;
         }
     }

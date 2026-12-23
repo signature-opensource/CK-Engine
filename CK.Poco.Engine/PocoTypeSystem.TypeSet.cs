@@ -326,7 +326,7 @@ sealed partial class PocoTypeSystem : IPocoTypeSetManager
         {
             foreach( var type in excludedTypes )
             {
-                e.DoExclude( type, true );
+                e.DoExclude( type );
             }
         }
         return new TypeSet( workingSet, allowEmptyRecords, allowEmptyPocos, autoIncludeCollections, lowLevelFilter );
