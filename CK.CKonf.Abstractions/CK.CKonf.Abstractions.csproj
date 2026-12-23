@@ -4,7 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- The App's context: its assemblies and its type cache. -->
-    <PackageReference Include="CK.TypeCache" Version="36.0.4-0.configurator.0.ci.11" />
+    <PackageReference Include="CK.TypeCache" Version="36.0.4-0.configurator" />
   </ItemGroup>
   <ItemGroup>
     <!-- The App's context: its Poco type system. -->
