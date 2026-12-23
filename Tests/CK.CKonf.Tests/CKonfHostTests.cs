@@ -128,7 +128,13 @@ public class CKonfHostTests
         var engine = new EngineConfiguration();
         engine.FirstBinPath.Path = TestHelper.BinFolder;
         engine.FirstBinPath.Types.Add( typeof( IThing ) );
+        var clientSet = new TypeSetConfiguration( "Client" );
+        clientSet.Types.Add( typeof( IThing ) );
+        engine.FirstBinPath.AddTypeSet( clientSet );
         var app = host.CreateApp( TestHelper.Monitor, "$App", Section( "Apps:$App", """{ "Name": "$App" }""" ), engine ).ShouldNotBeNull();
+        // The named type sets of the BinPath, computed.
+        app.BinPath.FindTypeSet( "Client" ).ShouldBeSameAs( clientSet );
+        app.TypeSets["Client"].Select( t => t.Type ).ShouldContain( typeof( IThing ) );
         app.Name.ShouldBe( "$App" );
         app.Configuration["Name"].ShouldBe( "$App" );
         app.Types.Select( t => t.Type ).ShouldContain( typeof( IThing ) );

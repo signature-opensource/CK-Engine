@@ -39,6 +39,17 @@ public interface ICKonfApp
     IReadOnlyCollection<ICachedType> Types { get; }
 
     /// <summary>
+    /// Gets the BinPath of the App: its configuration of the types, its named type sets (<see cref="BinPathConfiguration.FindTypeSet(string)"/>:
+    /// the type set of a TypeScript client is named after it).
+    /// </summary>
+    BinPathConfiguration BinPath { get; }
+
+    /// <summary>
+    /// Gets the members of the named type sets of the <see cref="BinPath"/>, by name, as the build computes them.
+    /// </summary>
+    IReadOnlyDictionary<string, IReadOnlySet<ICachedType>> TypeSets { get; }
+
+    /// <summary>
     /// Gets the Poco type system of the App: its IPoco families and the Poco compliant types that its types register
     /// (<c>[AlsoRegisterType]</c>), built on the first call, as the build starts it. The engines of the build may register
     /// other types (the code generators): they are not here.

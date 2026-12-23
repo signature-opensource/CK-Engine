@@ -48,6 +48,7 @@ edits the configuration: its fixes are data that the configurator applies.
 |--------|---|
 | `Name`, `Configuration` | The name of the App ("$Front") and its configuration in the edited view. |
 | `TypeCache`, `Assemblies`, `Types` | The types of the App: the types of its packages minus its exclusions, with their `[AlsoRegisterType]` closure. |
+| `BinPath`, `TypeSets` | Its BinPath (the configuration of its types and of its named type sets: the one of a TypeScript client is named after it) and the members of its named type sets. |
 | `GetPocoTypeSystem( monitor )` | Its Poco type system, built on the first call as the build starts it (the code generators of the build may register other types). |
 | `GetOrAdd<T>( monitor, factory )` | An object that the analyzers of the App share, one per type. |
 

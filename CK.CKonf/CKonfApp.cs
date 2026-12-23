@@ -36,6 +36,10 @@ sealed class CKonfApp : ICKonfApp
 
     public IReadOnlyCollection<ICachedType> Types => _group.ConfiguredTypes.AllTypes;
 
+    public BinPathConfiguration BinPath => _group.Configurations[0];
+
+    public IReadOnlyDictionary<string, IReadOnlySet<ICachedType>> TypeSets => _group.TypeSets;
+
     public IPocoTypeSystem? GetPocoTypeSystem( IActivityMonitor monitor )
     {
         Throw.CheckNotNullArgument( monitor );
