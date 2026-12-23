@@ -74,6 +74,22 @@ public sealed class CKonfReport
     }
 
     /// <summary>
+    /// Refines the state of an entry that an upstream analyzer added (<see cref="AddEntry"/>): its kind and its detail
+    /// stay (an <c>[Internal]</c> command is a known type, refused in the frontier of a client).
+    /// </summary>
+    /// <param name="path">The path of the entry.</param>
+    /// <param name="state">Its new state.</param>
+    /// <returns>True when the path has an entry, false otherwise.</returns>
+    public bool SetEntryState( string path, CKonfEntryState state )
+    {
+        Throw.CheckNotNullOrWhiteSpaceArgument( path );
+        int idx = _entries.FindIndex( e => e.Path == path );
+        if( idx < 0 ) return false;
+        _entries[idx] = _entries[idx] with { State = state };
+        return true;
+    }
+
+    /// <summary>
     /// Adds a problem.
     /// </summary>
     /// <param name="path">The path of the problem (the section, an entry, or a value below it).</param>

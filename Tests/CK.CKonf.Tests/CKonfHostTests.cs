@@ -96,6 +96,16 @@ public class CKonfHostTests
     static CachedAssembly Find( AssemblyCache.Result r, string name ) => r.AssemblyCache.Assemblies.Values.Distinct().Single( a => a.Name == name );
 
     [Test]
+    public void a_downstream_analyzer_refines_the_state_of_an_entry()
+    {
+        var report = new CKonfReport();
+        report.AddEntry( "S:Types:0", "Type", "Command (Internal)." );
+        report.SetEntryState( "S:Types:0", CKonfEntryState.Refused ).ShouldBeTrue();
+        report.Entries.Single().ShouldBe( new CKonfEntry( "S:Types:0", "Type", "Command (Internal).", CKonfEntryState.Refused ) );
+        report.SetEntryState( "S:Types:1", CKonfEntryState.Refused ).ShouldBeFalse();
+    }
+
+    [Test]
     public void a_downstream_analyzer_replaces_a_preview()
     {
         var report = new CKonfReport();
@@ -159,6 +169,35 @@ public class CKonfHostTests
         typeSystem.FindByType( typeof( Color ) ).ShouldNotBeNull();
         // Built once.
         app.GetPocoTypeSystem( TestHelper.Monitor ).ShouldBeSameAs( typeSystem );
+    }
+
+    [Test]
+    public void an_App_created_again_reuses_the_types_of_its_engine_configuration()
+    {
+        var host = CKonfHost.Create( TestHelper.Monitor, AnalyzeTestFolder() );
+        static EngineConfiguration Engine( bool withColor )
+        {
+            var engine = new EngineConfiguration();
+            engine.FirstBinPath.Path = TestHelper.BinFolder;
+            engine.FirstBinPath.Types.Add( typeof( IThing ) );
+            if( withColor ) engine.FirstBinPath.Types.Add( typeof( Color ) );
+            return engine;
+        }
+        var app = host.CreateApp( TestHelper.Monitor, "$App", Section( "Apps:$App", """{ "V": 1 }""" ), Engine( false ) ).ShouldNotBeNull();
+        var typeSystem = app.GetPocoTypeSystem( TestHelper.Monitor ).ShouldNotBeNull();
+        var shared = app.GetOrAdd( TestHelper.Monitor, ( m, a ) => new object() );
+
+        // An edit: the same engine configuration (another instance), another configuration.
+        var edited = host.CreateApp( TestHelper.Monitor, "$App", Section( "Apps:$App", """{ "V": 2 }""" ), Engine( false ) ).ShouldNotBeNull();
+        edited.Configuration["V"].ShouldBe( "2" );
+        edited.Types.ShouldBeSameAs( app.Types );
+        edited.GetPocoTypeSystem( TestHelper.Monitor ).ShouldBeSameAs( typeSystem );
+        // The cache of the plugins depends on the configuration: it is new.
+        edited.GetOrAdd( TestHelper.Monitor, ( m, a ) => new object() ).ShouldNotBeSameAs( shared );
+
+        // Another engine configuration: other types.
+        var other = host.CreateApp( TestHelper.Monitor, "$App", Section( "Apps:$App", "{}" ), Engine( true ) ).ShouldNotBeNull();
+        other.GetPocoTypeSystem( TestHelper.Monitor ).ShouldNotBeSameAs( typeSystem );
     }
 
     [Test]

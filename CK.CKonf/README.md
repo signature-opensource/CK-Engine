@@ -17,6 +17,9 @@ plugins', are the ones of the packages that the solution uses.
   its packages, its exclusions), as the build computes them. Its Poco type system is started as the build starts it:
   its IPoco interfaces (`PocoTypeSystemBuilder.Initialize`), then the Poco types that its types register
   (`PocoTypeSystemHandler.RegisterAlsoTypes` of [CK.Poco.Engine](../CK.Poco.Engine/README.md)).
+  The types and the Poco type system are kept per engine configuration (its Xml, the last `CKonfHost.TypesCacheSize`
+  ones): an App created again for an edit of its configuration reuses them; its cache for the plugins
+  (`ICKonfApp.GetOrAdd`) is new, what the plugins compute depends on the configuration.
 - `CKonfHost.Analyze( monitor, CKonfSection )` runs the analyzers of the model of the section and returns their
   `CKonfReport`. An analyzer that throws adds an error to the report ("The analyzer '...' failed: ..."), the next ones
   run.

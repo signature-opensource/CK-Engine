@@ -58,6 +58,8 @@ edits the configuration: its fixes are data that the configurator applies.
 
 - `CKonfReport.AddEntry( path, kind, detail, state )`: what an entry is (`CKonfEntry`), for the editor, and whether it is
   `CKonfEntryState.Known`, `Unknown` or `Refused`;
+- `CKonfReport.SetEntryState( path, state )`: a downstream analyzer refines the state of an entry that an upstream one
+  added (its kind and its detail stay: an `[Internal]` command is a known type, refused in the frontier of a client);
 - `CKonfReport.AddProblem( path, level, message, fix, fixArgument )`: a problem (`CKonfProblem`), an error, a warning or
   an information, with an optional fix: `CKonfReport.AddEntryFix` ("AddEntry": adds the argument to the array of the
   path), `CKonfReport.RemoveEntryFix` ("RemoveEntry") or `CKonfReport.SetValueFix` ("SetValue": the argument is a JSON

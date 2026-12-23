@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Xml.Linq;
 
 namespace CK.Setup;
 
@@ -21,11 +22,21 @@ public sealed class CKonfHost
 {
     readonly IReadOnlyList<ICKonfPlugin> _plugins;
     readonly Dictionary<Type, List<ICKonfSectionAnalyzer>> _analyzers;
+    // The types of the Apps by engine configuration (its Xml), the last ones created (see CreateApp).
+    readonly Dictionary<string, CKonfAppTypes> _types;
+    readonly Queue<string> _typesOrder;
+
+    /// <summary>
+    /// The number of engine configurations whose types (<see cref="CreateApp"/>) are kept: 8.
+    /// </summary>
+    public const int TypesCacheSize = 8;
 
     CKonfHost( List<ICKonfPlugin> plugins, Dictionary<Type, List<ICKonfSectionAnalyzer>> analyzers )
     {
         _plugins = plugins;
         _analyzers = analyzers;
+        _types = new Dictionary<string, CKonfAppTypes>( StringComparer.Ordinal );
+        _typesOrder = new Queue<string>();
     }
 
     /// <summary>
@@ -144,7 +155,12 @@ public sealed class CKonfHost
     /// <summary>
     /// Creates the context of an App: its types are computed as the build computes them, by the
     /// <see cref="BinPathTypeGroup"/> of a configuration that has the BinPath of the App (its folder, its packages, its
-    /// exclusions).
+    /// exclusions, its type sets).
+    /// <para>
+    /// The types and the Poco type system are kept for the same engine configuration (the last <see cref="TypesCacheSize"/>
+    /// ones): an App created again with another configuration (an edit) reuses them. Its cache for the plugins
+    /// (<see cref="ICKonfApp.GetOrAdd{T}"/>) is new: what the plugins compute depends on the configuration.
+    /// </para>
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="name">The name of the App ("$Front").</param>
@@ -163,11 +179,26 @@ public sealed class CKonfHost
         Throw.CheckNotNullArgument( configuration );
         Throw.CheckNotNullArgument( engineConfiguration );
         Throw.CheckArgument( "The engine configuration has the single BinPath of the App.", engineConfiguration.BinPaths.Count == 1 );
+        var key = engineConfiguration.ToXml().ToString( SaveOptions.DisableFormatting );
+        lock( _types )
+        {
+            if( _types.TryGetValue( key, out var types ) ) return new CKonfApp( name, configuration, types );
+        }
         using( monitor.OpenInfo( $"Computing the types of the App '{name}'." ) )
         {
             var groups = BinPathTypeGroup.Run( monitor, engineConfiguration, assemblies );
             if( groups == null || !groups.Success ) return null;
-            return new CKonfApp( name, configuration, groups.Groups.Single() );
+            var types = new CKonfAppTypes( groups.Groups.Single() );
+            lock( _types )
+            {
+                if( _types.TryAdd( key, types ) )
+                {
+                    _typesOrder.Enqueue( key );
+                    if( _typesOrder.Count > TypesCacheSize ) _types.Remove( _typesOrder.Dequeue() );
+                }
+                else types = _types[key];
+            }
+            return new CKonfApp( name, configuration, types );
         }
     }
 
