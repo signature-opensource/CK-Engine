@@ -67,4 +67,22 @@ edits the configuration: its fixes are data that the configurator applies.
 - `CKonfReport.AddPreview( group, text, detail, path, fix, fixArgument )`: an item of a named preview
   (`CKonfPreviewItem`), what the section means once compiled, optionally with a fix;
 - `CKonfReport.RemovePreviews( group )`: removes the items of a preview, for an analyzer that replaces the preview of an
-  upstream one (the analyzers run in the dependency order of their assemblies: a downstream one knows better).
+  upstream one (the analyzers run in the dependency order of their assemblies: a downstream one knows better);
+- `CKonfReport.Draw( shape, text, size )`: how the section is drawn in the architecture of the System (`CKonfDrawing`).
+
+## The drawing
+
+A plugin says what its section is, the configurator draws it:
+
+```csharp
+var d = report.Draw( CKonfShape.Cloud, "Azure", CKonfSize.Big );
+d.AddItem( CKonfShape.Database, "orders" );
+d.AddItem( CKonfShape.Queue, "invoices", "Dead letters after 5 attempts", section.Path + ":Queues:invoices" );
+```
+
+- **The placement comes from the section:** a configurable real object is a node in its AppContext, a section of a party
+  or of a client is a badge on it (the icon of the shape and the text; the size is ignored, the items are only listed).
+- **`CKonfShape`** has generic notions only (`Database`, `Cloud`, `Queue`...): the name of the product is the text. An
+  item has the shape of its drawing or its own one, and has no items.
+- **`CKonfSize`** (`Small`, `Medium`, `Big`) scales the shape: the importance of the thing in the architecture.
+- **Never the content of a secret** in a text: the logical names only.

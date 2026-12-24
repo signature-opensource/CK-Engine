@@ -55,6 +55,11 @@ public sealed class CKonfReport
     public IReadOnlyList<CKonfPreviewItem> Previews => _previews;
 
     /// <summary>
+    /// Gets how the section is drawn, null when no analyzer draws it (see <see cref="Draw"/>).
+    /// </summary>
+    public CKonfDrawing? Drawing { get; private set; }
+
+    /// <summary>
     /// Gets whether an error has been added.
     /// </summary>
     public bool HasError => _problems.Exists( p => p.Level == LogLevel.Error );
@@ -132,6 +137,21 @@ public sealed class CKonfReport
     {
         Throw.CheckNotNullOrWhiteSpaceArgument( group );
         return _previews.RemoveAll( p => p.Group == group );
+    }
+
+    /// <summary>
+    /// Draws the section in the architecture of the System: the placement (a node or a badge) comes from the section, see
+    /// <see cref="CKonfDrawing"/>. It replaces the <see cref="Drawing"/> of an upstream analyzer, if any: a downstream one
+    /// knows better.
+    /// </summary>
+    /// <param name="shape">The shape.</param>
+    /// <param name="text">The text ("SQL Server").</param>
+    /// <param name="size">The size of the shape.</param>
+    /// <returns>The drawing, to add its items.</returns>
+    public CKonfDrawing Draw( CKonfShape shape, string text, CKonfSize size = CKonfSize.Medium )
+    {
+        Throw.CheckNotNullOrWhiteSpaceArgument( text );
+        return Drawing = new CKonfDrawing( shape, text, size );
     }
 }
 

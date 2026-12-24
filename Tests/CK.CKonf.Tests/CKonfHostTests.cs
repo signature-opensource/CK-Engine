@@ -119,6 +119,21 @@ public class CKonfHostTests
     }
 
     [Test]
+    public void a_section_is_drawn_and_a_downstream_analyzer_replaces_the_drawing()
+    {
+        var report = new CKonfReport();
+        report.Drawing.ShouldBeNull();
+        report.Draw( CKonfShape.Database, "SQL Server" ).AddItem( "db", "default", "S:Db" );
+        report.Drawing.ShouldNotBeNull().Size.ShouldBe( CKonfSize.Medium );
+        report.Drawing.Items.ShouldBe( [new CKonfDrawingItem( CKonfShape.Database, "db", "default", "S:Db" )] );
+
+        var cloud = report.Draw( CKonfShape.Cloud, "Azure", CKonfSize.Big );
+        cloud.AddItem( CKonfShape.Queue, "invoices" );
+        report.Drawing.ShouldBeSameAs( cloud );
+        cloud.Items.ShouldBe( [new CKonfDrawingItem( CKonfShape.Queue, "invoices", null, null )] );
+    }
+
+    [Test]
     public void the_contract_and_the_assemblies_that_reference_it_are_CKonf_engines()
     {
         var r = AnalyzeTestFolder();
